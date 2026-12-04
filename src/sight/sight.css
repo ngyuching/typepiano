@@ -27,3 +27,65 @@
 .guided-result-grid{grid-template-columns:repeat(3,1fr)}.sight-results .guided-result-label{font-size:12px;color:#8c6b30;margin:-8px 0 22px}
 @media(max-width:540px){.guided-panel{padding:14px 12px}.guided-heading{gap:8px;align-items:flex-start}.guided-heading>div{gap:6px;flex-direction:column;align-items:flex-start}.guided-heading strong{font-size:12px}.guided-heading span,.guided-feedback{font-size:11px}.guided-heading button{font-size:11px;padding:8px 10px}.guided-result-grid strong{font-size:22px}}
 @media(prefers-reduced-motion:reduce){.guided-panel{transition:none}}
+
+.sight-intro { gap: 16px; flex-wrap: wrap; }
+.sight-main .sight-intro p { max-width: none; }
+.sight-source-tabs button { white-space: nowrap; min-height: 40px; }
+.sight-source-tabs { max-width: 100%; flex-wrap: wrap; }
+.musicxml-picker {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px;
+  padding: 20px; margin-bottom: 16px; border: 1px solid var(--studio-border); border-radius: 12px; background: var(--studio-paper);
+}
+.musicxml-picker h2 { margin: 0 0 4px; font-size: 18px; color: var(--studio-ink); }
+.musicxml-picker p { margin: 0; font-size: 14px; color: var(--studio-muted); }
+.musicxml-picker button { min-height: 42px; font-size: 14px; background: var(--studio-forest); }
+.musicxml-picker [role] { flex-basis: 100%; }
+.musicxml-picker [role='alert'] { color: #a43830; }
+.sight-toolbar > div { min-width: 0; flex-wrap: wrap; }
+.sight-toolbar strong { overflow-wrap: anywhere; }
+.sight-source-tabs [aria-selected='true'] {
+  color: var(--studio-forest); background: white; font-weight: 650; box-shadow: 0 1px 3px #1434291c;
+}
+.sight-workbench .library-picker .grade-buttons { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.library-titles { display: grid; gap: 4px; margin: 12px 0 16px; }
+.library-titles button {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; text-align: left;
+  min-height: 42px; padding: 8px 10px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--studio-ink); font: inherit; font-size: 15px;
+}
+.library-titles button:enabled:hover { background: #f0f5f1; }
+.library-titles button[aria-pressed='true'] { background: #eaf2ec; border-color: #abc2b4; color: var(--studio-forest); font-weight: 650; }
+.library-titles small { color: var(--studio-muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.library-study { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 10px 24px; color: #335244; background: #f1f6f1; font-size: 14px; }
+.library-study strong { color: var(--studio-forest); }
+@media (max-width: 880px) {
+  .library-titles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 540px) {
+  .sight-intro { flex-direction: column; gap: 10px; }
+  .library-titles button { flex-direction: column; gap: 1px; }
+  .library-study { padding-inline: 13px; }
+}
+
+.two-voice-settings { margin-inline: 0; min-inline-size: 0; }
+.two-voice-settings > label { color: var(--studio-muted); font-size: 12px; }
+.two-voice-settings select, .two-voice-settings input[type='number'] { min-height: 40px; font-size: 14px; }
+.two-voice-input-help { margin-block: 18px 8px; color: var(--studio-muted); font-size: 13px; line-height: 1.6; }
+.two-voice-practice .sight-status p { font-size: 13px; }
+.guided-lower { border-color: #397cc0; background: #397cc008; }
+.guided-lower > span { top: auto; bottom: -18px; color: #25659d; }
+.guided-lower.guided-target-wrong { border-color: #c94a42; }
+.score-note.early-release path,
+.score-note.early-release rect,
+.score-note.early-release .note-head-hit,
+.score-note.early-release .note-head-hit path,
+.score-note.early-release .note-head-hit rect,
+.score-note.early-release .note-head-hit use,
+.score-note.early-release .note-head-hit ellipse { fill: #9b5009 !important; stroke: #9b5009 !important; }
+.voice-release-results { color: #7c4716; margin-top: 22px; font-size: 14px; }
+.voice-release-results h3 { font-size: 15px; margin: 0; }
+.voice-release-results ul { margin: 8px 0 0; padding-inline-start: 22px; line-height: 1.7; }
+@media (max-width: 540px) {
+  .two-voice-settings > label { flex-basis: 40%; }
+  .two-voice-settings input[type='number'] { width: 90px; }
+}

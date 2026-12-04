@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { KeyEvent } from './attacks';
 type MidiInput = MIDIInput;
 type MidiAccess = MIDIAccess;
 export function midiNote(data: ArrayLike<number>): number | null {
@@ -10,9 +11,32 @@ export function decodeMidi(data:ArrayLike<number>,deviceId:string,timestamp:numb
   const command=data[0]&0xf0;if(command!==0x90&&command!==0x80)return null;
   return {kind:command===0x90&&data[2]>0?'on':'off',midi:data[1],channel:(data[0]&0x0f)+1,velocity:data[2],deviceId,timestamp};
 }
-export function MidiControl({ onNote, onInput, onLost, locked=false }: { onNote: (midi: number) => void; onInput?:(event:MidiInputEvent)=>void;onLost?:()=>void;locked?:boolean }) {
-  const callback = useRef(onNote); callback.current = onNote;
-  const inputCallback=useRef(onInput);inputCallback.current=onInput;const lostCallback=useRef(onLost);lostCallback.current=onLost;
+type Listener = { onInput: (event: MidiInputEvent) => void; onLost?: () => void };
+const MidiContext = createContext<((listener: Listener) => () => void) | null>(null);
+
+export function useMidiKeys(onInput: (event: KeyEvent) => void, onLost?: () => void) {
+  const subscribe = useContext(MidiContext);
+  const callbacks = useRef({ onInput, onLost });
+  callbacks.current = { onInput, onLost };
+  useLayoutEffect(() => subscribe?.({
+    onInput: event => callbacks.current.onInput({ ...event, id: midiId(event), source: 'midi' }),
+    onLost: () => callbacks.current.onLost?.(),
+  }), [subscribe]);
+}
+
+const midiId = (event: MidiInputEvent) => JSON.stringify([event.deviceId, event.channel, event.midi]);
+
+export function MidiProvider({ children }: { children: ReactNode }) {
+  const listeners = useRef(new Set<Listener>());
+  const held = useRef(new Set<string>());
+  const subscribe = useRef((listener: Listener) => {
+    listeners.current.add(listener);
+    return () => { listeners.current.delete(listener); };
+  });
+  function loss() {
+    held.current.clear();
+    for (const listener of listeners.current) listener.onLost?.();
+  }
   const access = useRef<MidiAccess | null>(null);
   const [devices, setDevices] = useState<MidiInput[]>([]);
   const [selected, setSelected] = useState('all');
@@ -28,7 +52,17 @@ export function MidiControl({ onNote, onInput, onLost, locked=false }: { onNote:
     const bound: MidiInput[] = [];
     for (const input of access.current.inputs.values()) {
       if (input.state !== 'connected' || (selected !== 'all' && selected !== input.id)) continue;
-      input.onmidimessage = event => { const decoded=event.data?decodeMidi(event.data,input.id,event.timeStamp??performance.now()):null;if(decoded){inputCallback.current?.(decoded);if(decoded.kind==='on')callback.current(decoded.midi);} };
+      input.onmidimessage = event => {
+        const decoded = event.data ? decodeMidi(event.data, input.id, event.timeStamp ?? performance.now()) : null;
+        if (!decoded) return;
+        const id = midiId(decoded);
+        if (decoded.kind === 'off') held.current.delete(id);
+        else {
+          if (held.current.has(id)) return;
+          held.current.add(id);
+        }
+        for (const listener of listeners.current) listener.onInput(decoded);
+      };
       bound.push(input);
     }
     return () => { bound.forEach(input => { input.onmidimessage = null; }); };
@@ -42,7 +76,7 @@ export function MidiControl({ onNote, onInput, onLost, locked=false }: { onNote:
       access.current = result;
       const refresh = () => {
         const inputs = [...result.inputs.values()].filter(input => input.state === 'connected');
-        if(knownDevices.current.some(id=>(selectedRef.current==='all'||selectedRef.current===id)&&!inputs.some(input=>input.id===id)))lostCallback.current?.();
+        if(knownDevices.current.some(id=>(selectedRef.current==='all'||selectedRef.current===id)&&!inputs.some(input=>input.id===id)))loss();
         knownDevices.current=inputs.map(input=>input.id);
         setDevices(inputs);
         setSelected(current => current === 'all' || inputs.some(input => input.id === current) ? current : 'all');
@@ -54,9 +88,16 @@ export function MidiControl({ onNote, onInput, onLost, locked=false }: { onNote:
     } finally { if (mounted.current) setBusy(false); }
   }
   function disconnect() {
-    lostCallback.current?.();knownDevices.current=[];
+    loss();knownDevices.current=[];
     if (access.current) { access.current.onstatechange = null; for (const input of access.current.inputs.values()) input.onmidimessage = null; }
     access.current = null; setDevices([]); setConnected(false); setStatus('已中斷 MIDI 作答，可隨時重新連接。');
   }
-  return <div className="midi-panel"><div><strong>♬ MIDI 鍵盤</strong><p role="status">{supported ? status : '此瀏覽器無法使用 Web MIDI；請用 Chrome／Edge，並透過 HTTPS 或 localhost 開啟。'}</p></div><div className="midi-actions">{connected && devices.length > 0 && <select disabled={locked} aria-label="MIDI 輸入裝置" value={selected} onChange={e => setSelected(e.target.value)}><option value="all">所有 MIDI 輸入</option>{devices.map(device => <option key={device.id} value={device.id}>{device.name || '未命名鍵盤'}</option>)}</select>}<button disabled={!supported || busy || (locked&&!connected)} onClick={connected ? disconnect : connect}>{busy ? '連接中…' : connected ? '中斷 MIDI' : '連接 MIDI'}</button></div></div>;
+  const description = supported ? status : 'Web MIDI 需要支援的瀏覽器與 HTTPS。';
+  return <MidiContext.Provider value={subscribe.current}>
+    <div className="midi-panel shared-midi" title={description}>
+      <div className="midi-status" role="status" aria-label="MIDI 連線狀態"><i className={devices.length ? 'connected' : ''}/>{connected && devices.length ? 'MIDI 已連接' : connected ? '等待 MIDI 裝置' : 'MIDI 鍵盤'}<span className={supported && !connected && !/拒絕|無法|中斷/.test(status) ? 'sr-only' : 'midi-detail'}>{description}</span></div>
+      <div className="midi-actions">{connected && devices.length > 1 && <select aria-label="MIDI 輸入裝置" value={selected} onChange={e => { loss(); setSelected(e.target.value); }}><option value="all">所有 MIDI 輸入</option>{devices.map(device => <option key={device.id} value={device.id}>{device.name || '未命名鍵盤'}</option>)}</select>}<button disabled={!supported || busy} onClick={connected ? disconnect : connect}>{busy ? '連接中…' : connected ? '中斷 MIDI' : '連接 MIDI'}</button></div>
+    </div>
+    {children}
+  </MidiContext.Provider>;
 }

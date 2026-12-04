@@ -1,4 +1,6 @@
-import { keyAlteration, writtenPitch } from '../grades';
+import { writtenPitch } from '../grades';
+import { pianoNote, voicingOptions } from '../pianoGrades';
+import { harmonicVoicing } from '../voicings';
 import type { Note } from '../music';
 import { closingRhythm, keyInfo, mergeRests, meterInfo, rhythmBlocks, seededRandom, sightProfiles } from './engine';
 import type { Exercise, Hand, Rhythm, ScoreEvent, SightReadingSettings } from './engine';
@@ -62,25 +64,25 @@ export function composeExercise(settings:SightReadingSettings,seed:number,force?
   const drawnKey=choose(profile.keys,rng),drawnMeter=choose(profile.meters,rng);
   const key=force?.key??drawnKey,meter=force?.meter??drawnMeter;
   if(!profile.keys.includes(key)||!profile.meters.includes(meter))throw Error('調性或拍子超出級別');
-  const [keyCount,tonic,minor]=keyInfo[key];const tonicIndex='CDEFGAB'.indexOf(tonic);
+  const [keyCount,tonic]=keyInfo[key];const tonicIndex='CDEFGAB'.indexOf(tonic);
   const {barTicks,beatTicks,groups}=meterInfo(meter),bars=settings.short?4:profile.bars;
   const composition=compositionPlan(settings.grade,bars,rng),events:ScoreEvent[]=[];
   const maxDegree=settings.grade<3?4:settings.grade<5?7:11;
-  const note=(degree:number,hand:Hand,dominant:boolean):Note=>{
-    const absolute=(hand==='right'?4:3)*7+tonicIndex+degree;
-    const letter='CDEFGAB'[(absolute%7+7)%7],octave=Math.floor(absolute/7);
-    const alteration=keyAlteration(keyCount,letter)+(minor&&dominant&&(degree%7+7)%7===6?1:0);
-    return {midi:writtenPitch(letter,octave,alteration),letter,octave,alteration,accidental:'',clef:hand==='right'?'treble':'bass',key:keyCount};
-  };
+  const note=(degree:number,hand:Hand,dominant:boolean):Note=>pianoNote(key,hand,degree,dominant);
+  const focus=settings.focus==='mixed'?[]:voicingOptions(settings.focus,settings.grade,settings.hands);
   let lastMelody=0,lastMotion=0;
   for(let bar=0;bar<bars;bar++){
     const phrase=composition.phrases.find(p=>bar>=p.start&&bar<p.start+p.length)!;
     const position=bar-phrase.start,phraseEnd=position===phrase.length-1,final=bar===bars-1,cadence=bar===bars-2;
     const root=composition.harmony[bar],dominant=root===4,blocks=rhythmBlocks(meter);
+    // Two shared attacks on alternating bars keep four targets in any four-bar span.
+    const focusBar=focus.length>0&&bar%2===0;
+    const focusRhythm=blocks.length>1?blocks:barTicks===720?[240,480]:[480,480];
     for(const hand of ['right','left'] as const){
       const inactive=settings.grade===1&&(bar%2===0?hand==='left':hand==='right');
       let pattern:Rhythm[];
       if(inactive)pattern=[{duration:barTicks,rest:true}];
+      else if(focusBar)pattern=focusRhythm.map(duration=>({duration}));
       else if(final||phraseEnd)pattern=closingRhythm(barTicks,settings.grade,meter);
       else if(hand==='left'&&settings.grade>=2){
         pattern=phrase.accompaniment==='sustain'?closingRhythm(barTicks,settings.grade,meter):blocks.flatMap((b,i)=>{
@@ -88,7 +90,7 @@ export function composeExercise(settings:SightReadingSettings,seed:number,force?
           return phrase.accompaniment==='broken'&&settings.grade>=4&&b<=960?rhythmForGroup(b,b===720?3:2,phrase.rhythmSeed+position+i,false):simple;
         });
       }else pattern=blocks.flatMap((b,i)=>rhythmForGroup(b,settings.grade,phrase.rhythmSeed+position*7+i*3,position===phrase.length-2&&i===blocks.length-1&&!cadence,['6/8','9/8','12/8'].includes(meter)));
-      if(hand==='left'&&settings.grade>=2&&pattern.filter(r=>!r.rest).length>events.filter(e=>e.bar===bar&&e.hand==='right'&&e.notes.length).length)pattern=closingRhythm(barTicks,settings.grade,meter);
+      if(!focusBar&&hand==='left'&&settings.grade>=2&&pattern.filter(r=>!r.rest).length>events.filter(e=>e.bar===bar&&e.hand==='right'&&e.notes.length).length)pattern=closingRhythm(barTicks,settings.grade,meter);
       let offset=0;const degrees:number[]=[];
       const chordTones=Array.from({length:maxDegree+1},(_,i)=>i).filter(d=>[0,2,4].includes((d-root+14)%7));
       let contour=[...motifs[phrase.motif]];
@@ -130,7 +132,7 @@ export function composeExercise(settings:SightReadingSettings,seed:number,force?
       for(let i=0;i<pattern.length;i++){
         const r=pattern[i];const groupStart=offset===0||blocks.slice(0,-1).some((_,k)=>blocks.slice(0,k+1).reduce((a,b)=>a+b,0)===offset);
         if(r.triplet){if(tripletRun%3===0)tripletStart=i;tripletRun++;}else tripletRun=0;
-        const chordAllowed=settings.grade>=3&&(final||(hand==='left'&&phrase.accompaniment==='bass-chord'&&i>0)||(groupStart&&bar%2===0));
+        const chordAllowed=!focus.length&&settings.grade>=3&&(final||(hand==='left'&&phrase.accompaniment==='bass-chord'&&i>0)||(groupStart&&bar%2===0));
         const chordSize=chordAllowed?(settings.grade<5?(hand==='right'&&bar%2===0?2:hand==='left'&&bar%2===1?2:1):profile.chordSize):1;
         let voicing=[degrees[i]];
         if(chordSize>1){
@@ -139,8 +141,11 @@ export function composeExercise(settings:SightReadingSettings,seed:number,force?
           const starts=tones.slice(0,-chordSize+1);
           const base=near(starts,degrees[i]);const at=tones.indexOf(base);voicing=tones.slice(at,at+chordSize);
         }
-        const notes=r.rest?[]:voicing.map(degree=>note(degree,hand,dominant));
-        if(settings.grade>=4&&hand==='right'&&notes.length===1&&!final&&!cadence&&!phraseEnd&&i%2===1&&i+1<pattern.length&&!pattern[i+1].rest&&Math.abs(degrees[i]-degrees[i+1])===1&&offset%beatTicks!==0&&bar===phrase.start){
+        const focusIndex=bar+i;
+        const focusedSize=focusBar&&i<2?focus[focusIndex%focus.length][hand==='left'?0:1]:null;
+        const size=focusedSize===0&&settings.hands!=='both'?1:focusedSize;
+        const notes=size!==null&&settings.grade>=3?harmonicVoicing(key,hand,root,size,degrees[i],focusIndex,dominant):r.rest?[]:voicing.map(degree=>note(degree,hand,dominant));
+        if(!focusBar&&settings.grade>=4&&hand==='right'&&notes.length===1&&!final&&!cadence&&!phraseEnd&&i%2===1&&i+1<pattern.length&&!pattern[i+1].rest&&Math.abs(degrees[i]-degrees[i+1])===1&&offset%beatTicks!==0&&bar===phrase.start){
           const next=note(degrees[i+1],hand,dominant),n=notes[0];
           const desired=next.midi+Math.sign(degrees[i]-degrees[i+1]);const alteration=n.alteration!+desired-n.midi;
           if(Math.abs(alteration)<=1){n.alteration=alteration;n.midi=writtenPitch(n.letter,n.octave,alteration);}
@@ -168,6 +173,7 @@ export function composeExercise(settings:SightReadingSettings,seed:number,force?
   }
   // Genuine repeated pitches only: no synthetic attacks for tied continuations.
   if(settings.grade>=2)for(const hand of ['right','left'] as const)for(let bar=1;bar<bars-1;bar++){
+    if(focus.length&&bar%2===0)continue;
     const previous=events.filter(e=>e.hand===hand&&e.bar===bar-1).at(-1)!,next=events.find(e=>e.hand===hand&&e.bar===bar)!;
     if(previous.notes.length===1&&next.notes.length===1&&!previous.tuplet&&!next.tuplet&&previous.clef===next.clef&&previous.notes[0].midi===next.notes[0].midi&&bar%2===1){previous.tieTo=next.id;next.tieFrom=previous.id;}
   }
@@ -185,5 +191,6 @@ export function composeExercise(settings:SightReadingSettings,seed:number,force?
     if(peak&&peak.id!==entry?.id)dynamics.push({eventId:peak.id,value:'mf'});
     if(plan.role==='answer'||plan.role==='coda'){const close=events.find(e=>e.bar===plan.start+plan.length-1&&e.notes.length);if(close)dynamics.push({eventId:close.id,value:'p'});}
   }
-  return {id:`sr-v${GENERATOR_VERSION}-${seed}-${settings.grade}-${key}-${meter}`,seed,generatorVersion:GENERATOR_VERSION,composition,grade:settings.grade,key,keyCount,meter,bars,barTicks,totalTicks:barTicks*bars,beatTicks,groups,events,phrases,dynamics,tempoText:settings.grade<3?'Andante cantabile':'Moderato'};
+  const focusId=focus.length?`-${settings.focus}-${settings.hands}`:'';
+  return {id:`sr-v${GENERATOR_VERSION}-${seed}-${settings.grade}-${key}-${meter}${focusId}`,seed,generatorVersion:GENERATOR_VERSION,composition,grade:settings.grade,key,keyCount,meter,bars,barTicks,totalTicks:barTicks*bars,beatTicks,groups,events,phrases,dynamics,tempoText:settings.grade<3?'Andante cantabile':'Moderato'};
 }

@@ -1,0 +1,151 @@
+:root {
+  --studio-ink: #182923;
+  --studio-muted: #50635b;
+  --studio-forest: #12382d;
+  --studio-border: #d5dfd8;
+  --studio-paper: #fff;
+  --studio-amber: #e7ad52;
+  color: var(--studio-ink);
+  background: #eef3ef;
+  line-height: 1.5;
+}
+
+.site-header {
+  min-height: 72px;
+  height: auto;
+  padding: 12px max(24px, calc((100vw - 1280px) / 2));
+  gap: clamp(22px, 8vw, 108px);
+  background: var(--studio-forest);
+  border: 0;
+  color: #fff;
+}
+.site-header .brand { gap: 12px; font-size: 19px; }
+.site-header .brand-icon { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border-radius: 8px; color: #172b24; background: var(--studio-amber); }
+.site-header .brand-en { font-size: 11px; color: #bed0c7; }
+.site-header .practice-navigation { display: flex; gap: 4px; }
+.site-header .practice-navigation button { min-height: 42px; padding: 8px 15px; color: #e2ede7; font-size: 14px; }
+.site-header .practice-navigation button:hover { background: #235144; }
+.site-header .practice-navigation .nav-active { background: #325d4d; color: #fff; box-shadow: inset 0 -2px #e7ad52; }
+
+.midi-panel.shared-midi {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  justify-content: space-between;
+  margin: 0;
+  min-height: 54px;
+  gap: 12px;
+  padding: 7px max(24px, calc((100vw - 1280px) / 2));
+  background: #fbfdfb;
+  border: 0;
+  border-bottom: 1px solid var(--studio-border);
+  border-radius: 0;
+}
+.midi-status { display: flex; gap: 9px; align-items: center; color: #243d31; font-weight: 600; font-size: 14px; }
+.midi-status i { width: 8px; height: 8px; border-radius: 50%; background: #83938a; flex: none; }
+.midi-status i.connected { background: #008456; }
+.midi-detail { font-size: 12px; color: var(--studio-muted); font-weight: 400; }
+.shared-midi .midi-actions button { min-height: 36px; color: var(--studio-forest); border-color: #a2b7aa; font-size: 14px; }
+
+.reading-nav, .reading-main, main.sight-main, main.chord-page { width: min(100%, 1328px); max-width: 1328px; padding-inline: 24px; margin-inline: auto; }
+.reading-nav { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 25px 15px; }
+.reading-nav h1, .sight-main .intro h1, .chord-page .intro h1 { margin: 0; color: var(--studio-ink); font-size: clamp(23px, 3vw, 33px); letter-spacing: .01em; line-height: 1.25; }
+.studio-switch { display: flex; gap: 3px; padding: 3px; background: #dfe9e2; border-radius: 8px; }
+.studio-switch button { border: 0; background: transparent; color: #334d41; border-radius: 6px; padding: 8px 12px; font-size: 14px; }
+.studio-switch [aria-pressed='true'] { background: #fff; color: var(--studio-forest); font-weight: 650; box-shadow: 0 1px 3px #1434291c; }
+.practice-workbench { display: grid; grid-template-columns: minmax(235px, 268px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.practice-workbench > aside { min-width: 0; padding: 15px; border: 1px solid var(--studio-border); border-radius: 12px; background: var(--studio-paper); }
+.practice-workbench .practice-settings { margin: 0; }
+.practice-workbench .grade-panel { border: 0; margin: 0 0 14px; padding: 0; background: transparent; min-width: 0; }
+.practice-workbench .grade-panel legend, .practice-workbench .grade-heading strong { padding: 0; font-weight: 700; color: var(--studio-ink); font-size: 14px; }
+.practice-workbench .grade-heading { margin: 0; }
+.practice-workbench .grade-heading span { display: none; }
+.practice-workbench .grade-buttons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 9px 0 0; }
+.practice-workbench .grade-buttons button { min-width: 0; white-space: nowrap; min-height: 36px; margin: 0; padding: 2px; font-size: 12px; border-color: var(--studio-border); color: #284638; background: #f5f8f5; }
+.practice-workbench .grade-buttons .active, .practice-workbench .primary-button, .reading-result .primary-button { color: #fff; background: var(--studio-forest); border-color: var(--studio-forest); }
+.practice-workbench .grade-panel p,.grade-hint { color: var(--studio-muted); font-size: 13px; margin: 8px 0 11px; }
+.grade-hint:empty { display: none; }
+.studio-fields, .practice-workbench .sight-settings { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; margin: 0; padding: 0; background: transparent; border: 0; }
+.studio-fields label, .practice-workbench .sight-settings label { display: flex; min-width: 0; flex-direction: column; gap: 4px; font-size: 13px; color: var(--studio-muted); }
+.studio-fields select, .practice-workbench .sight-settings select, .practice-workbench .sight-settings input:not([type='checkbox']) { width: 100%; min-width: 0; min-height: 37px; font-size: 14px; color: var(--studio-ink); padding: 5px; }
+.practice-workbench .sight-settings .sight-check { flex-direction: row; align-items: center; }
+.practice-workbench .advanced-settings { padding: 8px; }
+.practice-workbench .settings-apply { padding: 8px; gap: 5px; }
+.practice-workbench .settings-apply span { flex-basis: 100%; }
+.practice-workbench .settings-apply button { padding: 7px 8px; }
+.practice-workbench .practice-help { margin: 7px 0 0; }
+.practice-workbench .practice-help a { display: inline-block; margin-block: 4px; }
+.practice-workbench .advanced-toggle { margin-top: 8px; min-height: 36px; }
+.practice-workbench .cursor-setting { margin-top: 10px; }
+
+.reading-paper { min-width: 0; background: var(--studio-paper); }
+.studio-score-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 19px; border-bottom: 1px solid #e4ebe5; }
+.studio-score-toolbar h2 { margin: 0; font-size: 19px; color: var(--studio-forest); }
+.studio-score-toolbar span { color: var(--studio-muted); font-size: 14px; }
+.studio-score-toolbar button { border: 1px solid var(--studio-border); border-radius: 6px; font-size: 14px; color: var(--studio-forest); background: #f5f8f5; min-height: 38px; padding: 5px 12px; white-space: nowrap; }
+.reading-score { padding: 0 12px; }
+.reading-score svg { display: block; width: 100%; max-height: 345px; color: #1f2c25; }
+.reading-staff { fill: currentColor; }
+.reading-staff line, .staff-brace { stroke: currentColor; }
+.reading-staff line { stroke-width: 1; }
+.reading-ink line { stroke-width: 1.25; }
+.reading-staff .staff-label { font-size: 12px; font-weight: 600; fill: #53655a; }
+.staff-brace { fill: none; stroke-width: 2; }
+.reading-completed { opacity: .45; }
+.reading-hit { fill: #038459; }
+.reading-cursor { fill: #fff2d8; stroke: #d79935; stroke-width: 1.4; }
+.reading-cursor.wrong { fill: #ffede9; stroke: #ab4e3d; }
+.reading-feedback { display: flex; align-items: baseline; flex-wrap: wrap; gap: 7px 15px; padding: 13px 18px; border-top: 1px solid var(--studio-border); background: #f3f7f3; color: #304237; font-size: 14px; }
+.reading-feedback span:last-child { margin-left: auto; color: var(--studio-muted); }
+.reading-feedback.wrong { background: #fff1ed; }
+
+.sight-main .intro, .chord-page .intro { margin: 25px 0 17px; }
+.sight-main .intro p, .chord-page .intro p { margin-top: 6px; color: var(--studio-muted); font-size: 14px; }
+.sight-workbench .sight-sheet { min-width: 0; margin-top: 0; }
+.sight-workbench .sight-toolbar span, .sight-workbench .sight-status, .sight-workbench .sight-transport button { font-size: 14px; }
+.sight-workbench .sight-status p { color: #365146; }
+.sight-workbench .score-system-scroll { overflow: auto; overscroll-behavior: contain; }
+.sight-workbench .score-cursor { background: #a06012; box-shadow: 0 0 0 4px #e7ad5255; }
+.sight-workbench .guided-panel { border-inline: 0; }
+.reading-main, .sight-main, .chord-page { padding-bottom: 24px; }
+.piano-drawer { margin: 14px 0; padding-inline: 14px; background: #fbfdfb; border: 1px solid var(--studio-border); border-radius: 10px; }
+.piano-drawer summary { padding-block: 10px; color: var(--studio-forest); cursor: pointer; font-size: 14px; font-weight: 650; }
+.piano-drawer[open] summary { margin-bottom: 6px; }
+.piano-drawer .piano-section { margin-top: 0; }
+.piano-drawer > p { color: var(--studio-muted); font-size: 13px; }
+.piano-drawer .piano-key { touch-action: none; }
+.piano-drawer .keyboard-scroll { overscroll-behavior-inline: contain; }
+.screen-piano { --key-size: 46px; }
+.screen-piano .piano-key.white { width: var(--key-size); }
+.screen-piano .piano-key.black { width: calc(var(--key-size) * .6); }
+
+@media (max-width: 880px) {
+  .practice-workbench { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .practice-workbench > aside { padding: 10px 12px; }
+  .practice-workbench .grade-buttons { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .practice-workbench .grade-buttons button { min-height: 38px; }
+  .practice-workbench .sight-settings, .studio-fields { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+}
+@media (max-width: 540px) {
+  .screen-piano { --key-size: clamp(22px, 5.9vw, 31px); }
+  .screen-piano .piano-key { padding-bottom: 6px; }
+  .screen-piano .black .key-name { font-size: 8px; }
+  .site-header { align-items: start; padding: 10px 12px; gap: 7px; }
+  .site-header .brand { font-size: 16px; }
+  .site-header .brand-icon { width: 29px; height: 29px; font-size: 19px; }
+  .site-header .practice-navigation { justify-content: space-between; width: 100%; flex-wrap: nowrap; }
+  .site-header .practice-navigation button { flex: 1; padding: 6px 2px; font-size: 13px; min-height: 39px; }
+  .midi-panel.shared-midi { align-items: center; flex-direction: row; padding: 5px 12px; min-height: 45px; }
+  .shared-midi .midi-actions { width: auto; }
+  .midi-status { flex-wrap: wrap; gap: 4px; }
+  .midi-detail { display: none; }
+  .reading-nav, .reading-main, main.sight-main, main.chord-page { padding-inline: 12px; }
+  .reading-nav { flex-wrap: wrap; padding-block: 13px 9px; }
+  .studio-switch button { padding: 6px 9px; font-size: 13px; }
+  .practice-workbench .grade-buttons { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .reading-score { padding-inline: 3px; }
+  .studio-score-toolbar, .reading-feedback { padding-inline: 11px; }
+  .reading-feedback span:last-child { margin-left: 0; }
+  .sight-main .intro, .chord-page .intro { margin: 13px 0 10px; }
+  .sight-main .range-badge { margin-top: 0; }
+}

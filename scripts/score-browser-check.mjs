@@ -1,3 +1,4 @@
+import {openAdvanced, applySettings} from './browser-settings.mjs';
 import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
@@ -6,7 +7,7 @@ const {chromium}=process.env.PLAYWRIGHT_MODULE?require(process.env.PLAYWRIGHT_MO
 const browser=await chromium.launch({headless:true,channel:'msedge'});
 const errors=[];
 try{
- const helper=await browser.newPage();await helper.goto('http://127.0.0.1:5173/#sight');
+ const helper=await browser.newPage();await helper.goto((process.env.BROWSER_BASE_URL || 'http://127.0.0.1:5173/')+'#sight');
  const fixtures=await helper.evaluate(async()=>{
  const e=await import('/src/sight/engine.ts');
  return Array.from({length:8},(_,i)=>{const grade=i+1,key=grade===8?'B':grade>=2?'Em':'C',meter=grade===6?'5/8':grade===7?'7/8':grade===8?'12/8':'4/4';
@@ -17,7 +18,7 @@ try{
  const page=await browser.newPage({viewport:{width,height:1000}});page.on('pageerror',e=>errors.push(e.message));
  await page.route('https://fonts.googleapis.com/**',r=>r.abort());
  await page.addInitScript(f=>{Math.random=()=> (f.seed+.25)/0xffffffff;localStorage.setItem('note-garden-sight-settings-v1',JSON.stringify({grade:f.grade,short:true,preview:0,mode:'slow'}));},fixture);
- await page.goto('http://127.0.0.1:5173/#sight');
+ await page.goto((process.env.BROWSER_BASE_URL || 'http://127.0.0.1:5173/')+'#sight');
  await page.waitForFunction(()=>{const e=document.querySelector('.score-system');return e?.dataset.renderedExercise&&e.dataset.renderedExercise===e.dataset.exerciseId;});
  assert.equal(await page.getByRole('alert').count(),0);
  const check=await page.evaluate(async f=>{
@@ -30,10 +31,11 @@ try{
  await page.locator('.sight-score').screenshot({path:`artifacts/osmd-grade${fixture.grade}-${width}.png`});
  console.log('PASS OSMD fixture',width,JSON.stringify(fixture),check.svg);
  if(width===1440&&fixture.grade===3){
-   await page.getByLabel('聲部').selectOption('right');await page.getByLabel('速度 BPM').fill('160');
+   await page.getByLabel('聲部').selectOption('right');await applySettings(page);await openAdvanced(page);await page.getByLabel('速度 BPM').fill('160');await applySettings(page);
    await page.waitForFunction(()=>{const e=document.querySelector('.score-system');return e?.dataset.renderedExercise&&e.dataset.renderedExercise===e.dataset.exerciseId;});
    await page.emulateMedia({reducedMotion:'reduce'});
-   await page.locator('.sight-transport .primary-button').click();await page.getByText('慢練中：',{exact:false}).waitFor();
+   await page.locator('.sight-transport .primary-button, .result-actions button:first-child').click();await page.getByText('慢練中：',{exact:false}).waitFor();
+   await page.locator('.piano-drawer summary').click();
    await page.getByRole('button',{name:'E4',exact:true}).click();
    await page.locator('.note-head-hit').first().waitFor();
    assert.equal(await page.locator('.note-head-hit').evaluateAll(heads=>heads.some(head=>head.getAnimations().length>0)),false);

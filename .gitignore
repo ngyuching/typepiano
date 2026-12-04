@@ -2,3 +2,15 @@ node_modules/
 dist/
 *.tsbuildinfo
 artifacts/
+backend/data/
+.venv/
+.venv-audio/
+.venv-homr/
+.cache/
+.tools/
+__pycache__/
+*.pyc
+research/local/
+.worker/
+.sites-runtime/
+/.openai/hosting.json

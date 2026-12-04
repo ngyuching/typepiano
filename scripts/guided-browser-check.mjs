@@ -1,3 +1,4 @@
+import {openAdvanced, applySettings} from './browser-settings.mjs';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -12,11 +13,11 @@ try{
     Object.defineProperty(navigator,'requestMIDIAccess',{value:async()=>access,configurable:true});
     window.oscillators=0;const original=AudioContext.prototype.createOscillator;AudioContext.prototype.createOscillator=function(...args){window.oscillators++;return original.apply(this,args);};
   });
-  await page.goto('http://127.0.0.1:5173/#sight');
+  await page.goto((process.env.BROWSER_BASE_URL || 'http://127.0.0.1:5173/')+'#sight');
   const ready=()=>page.waitForFunction(()=>{const e=document.querySelector('.score-system');return e?.dataset.renderedExercise&&e.dataset.renderedExercise===e.dataset.exerciseId;});await ready();
-  assert.equal(await page.getByLabel('練習方式').inputValue(),'slow');assert.ok(await page.getByLabel('預覽時間').isDisabled());assert.ok(await page.getByLabel('節拍器',{exact:true}).isDisabled());
+  assert.equal(await page.getByLabel('練習方式').inputValue(),'slow');assert.equal(await page.getByLabel('預覽時間').count(),0);assert.equal(await page.getByLabel('節拍器',{exact:true}).count(),0);
   await page.getByRole('button',{name:'連接 MIDI',exact:true}).click();await page.getByText('已連接 1 個輸入裝置',{exact:false}).waitFor();
-  const start=Date.now();await page.locator('.sight-transport .primary-button').click();await page.locator('.guided-panel').waitFor();assert.ok(Date.now()-start<2000,'guided mode skips 60-second preview and count-in');
+  const start=Date.now();await page.locator('.sight-transport .primary-button, .result-actions button:first-child').click();await page.locator('.guided-panel').waitFor();assert.ok(Date.now()-start<2000,'guided mode skips 60-second preview and count-in');
   assert.equal(await page.evaluate(()=>window.oscillators),0,'no count-in or metronome sound');
   const fixture=await page.evaluate(async()=>{
     const e=await import('/src/sight/engine.ts'),m=document.querySelector('.score-system').dataset.exerciseId.match(/^sr-v\d+-(\d+)-(\d+)-([^-]+)-(.+)$/),s=e.sanitizeSight(JSON.parse(localStorage.getItem('note-garden-sight-settings-v1'))),ex=e.generateExercise(s,+m[1],{key:m[3],meter:m[4]});
@@ -25,10 +26,10 @@ try{
   const first=fixture.filter(n=>n.tick===fixture[0].tick);assert.ok(first.length>1);
   assert.ok(await page.locator('.guided-right').count());assert.ok(await page.locator('.guided-left').count());
   assert.equal(await page.locator('#guided-hint').count(),0);
-  const octave=await page.locator('.sight-octave strong').innerText();
+  const octave=await page.locator('.octave-control strong').innerText();
   await page.getByRole('button',{name:'顯示提示',exact:true}).click();assert.equal(await page.locator('#guided-hint li').count(),first.length);
   assert.equal(await page.locator('.hint-keyboard button').count(),0);assert.equal(await page.evaluate(()=>window.oscillators),0,'hint never plays an answer');
-  assert.equal(await page.locator('.sight-octave strong').innerText(),octave);
+  assert.equal(await page.locator('.octave-control strong').innerText(),octave);
   await page.getByRole('button',{name:'收起提示',exact:true}).click();await page.getByRole('button',{name:'顯示提示',exact:true}).click();
   const send=async midi=>page.evaluate(midi=>{const input=window.testMidi.input;input.onmidimessage({data:new Uint8Array([0x90,midi,100]),timeStamp:performance.now()});input.onmidimessage({data:new Uint8Array([0x80,midi,0]),timeStamp:performance.now()});},midi);
   await send(first[0].midi);await page.locator('.note-head-hit').first().waitFor();assert.ok(await page.locator('.note-head-hit').evaluateAll(heads=>heads.some(h=>getComputedStyle(h.querySelector('path')??h).fill==='rgb(0, 165, 120)')),'partial chord keeps its correct head green');assert.equal(await page.locator('#guided-hint li').count(),first.length-1);
@@ -47,16 +48,17 @@ try{
   await page.getByRole('button',{name:'重練原曲 →',exact:true}).click();await page.locator('.guided-panel').waitFor();assert.equal(await page.locator('#guided-hint').count(),0);
   await page.evaluate(()=>{for(const n of window.guideExpected){const input=window.testMidi.input;input.onmidimessage({data:new Uint8Array([0x90,n.midi,100]),timeStamp:performance.now()});input.onmidimessage({data:new Uint8Array([0x80,n.midi,0]),timeStamp:performance.now()});}});
   await page.getByRole('heading',{name:'慢練完成，音符都找到了。'}).waitFor();assert.equal(await page.locator('.guided-result-label').innerText(),'無提示慢練');
-  await page.evaluate(()=>{const rows=JSON.parse(localStorage.getItem('note-garden-sight-results-v1'));delete rows[0].hintedGroups;localStorage.setItem('note-garden-sight-results-v1',JSON.stringify(rows));});await page.reload();await ready();assert.ok((await page.locator('.sight-history tbody tr').first().innerText()).includes('未記錄'));
-  const fresh=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});await fresh.goto('http://127.0.0.1:5173/#sight');await fresh.getByLabel('練習方式').waitFor();assert.equal(await fresh.getByLabel('練習方式').inputValue(),'slow');
-  await fresh.getByLabel('聲部').selectOption('right');await fresh.locator('.score-system svg').waitFor();await fresh.locator('.sight-transport .primary-button').click();await fresh.locator('.guided-panel').waitFor();
+  await page.evaluate(()=>{const rows=JSON.parse(localStorage.getItem('note-garden-sight-results-v1'));delete rows[0].hintedGroups;localStorage.setItem('note-garden-sight-results-v1',JSON.stringify(rows));});await page.reload();await ready();await page.locator('.sight-history summary').click();assert.ok((await page.locator('.sight-history tbody tr').first().innerText()).includes('未記錄'));
+  const fresh=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});await fresh.goto((process.env.BROWSER_BASE_URL || 'http://127.0.0.1:5173/')+'#sight');await fresh.getByLabel('練習方式').waitFor();assert.equal(await fresh.getByLabel('練習方式').inputValue(),'slow');
+  await fresh.getByLabel('聲部').selectOption('right');await applySettings(fresh);await fresh.locator('.score-system svg').waitFor();await fresh.locator('.sight-transport .primary-button, .result-actions button:first-child').click();await fresh.locator('.guided-panel').waitFor();
   const keyboard=await fresh.evaluate(async()=>{const e=await import('/src/sight/engine.ts'),music=await import('/src/music.ts'),m=document.querySelector('.score-system').dataset.exerciseId.match(/^sr-v\d+-(\d+)-(\d+)-([^-]+)-(.+)$/),s=e.sanitizeSight(JSON.parse(localStorage.getItem('note-garden-sight-settings-v1'))),ex=e.generateExercise(s,+m[1],{key:m[3],meter:m[4]});return e.expectedNotes(ex,'right').slice(0,3).map(n=>({midi:n.midi,name:music.pitchName(n.midi)}));});
   assert.equal(keyboard.length,3);
-  const adjust=async midi=>{let octave=Number((await fresh.locator('.sight-octave strong').innerText()).match(/\d+/)[0]),target=Math.floor(midi/12)-1;while(octave!==target){await fresh.getByRole('button',{name:octave<target?'視奏提高八度':'視奏降低八度',exact:true}).click();octave+=octave<target?1:-1;}};
+  await fresh.locator('.piano-drawer summary').click();
+  const adjust=async midi=>{let octave=Number((await fresh.locator('.octave-control strong').innerText()).match(/\d+/)[0]),target=Math.floor(midi/12)-1;while(octave!==target){await fresh.getByRole('button',{name:octave<target?'提高八度':'降低八度',exact:true}).click();octave+=octave<target?1:-1;}};
   await adjust(keyboard[0].midi);await fresh.getByRole('button',{name:keyboard[0].name,exact:true}).click();
   await adjust(keyboard[1].midi);await fresh.getByRole('button',{name:keyboard[1].name,exact:true}).tap();
   await adjust(keyboard[2].midi);await fresh.keyboard.press(['1','q','2','w','3','4','r','5','t','6','y','7'][keyboard[2].midi%12]);
   assert.ok((await fresh.locator('.sight-status strong').innerText()).startsWith('3 /'),'mouse, touch and computer keyboard advance guided practice');await fresh.close();
-  const old=await browser.newPage();await old.addInitScript(()=>localStorage.setItem('note-garden-sight-settings-v1',JSON.stringify({mode:'timed'})));await old.goto('http://127.0.0.1:5173/#sight');await old.getByLabel('練習方式').waitFor();assert.equal(await old.getByLabel('練習方式').inputValue(),'timed');await old.close();
+  const old=await browser.newPage();await old.addInitScript(()=>localStorage.setItem('note-garden-sight-settings-v1',JSON.stringify({mode:'timed'})));await old.goto((process.env.BROWSER_BASE_URL || 'http://127.0.0.1:5173/')+'#sight');await old.getByLabel('練習方式').waitFor();assert.equal(await old.getByLabel('練習方式').inputValue(),'timed');await old.close();
   assert.deepEqual(errors,[]);console.log('PASS: immediate silent start, hand frames with cursor off, hint count/reset, partial chord, wrong octave, readonly keyboard, results, legacy history/settings, desktop/mobile');
 }finally{await browser.close();}

@@ -2,10 +2,17 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { answer, createSession, defaults, isBlack, ledgerSteps, normalizeSettings, pitchName, staffStep, type Note, type Settings } from './music';
 import './style.css';
+import { PracticeSettings } from './PracticeSettings';
 import { gradeProfiles, noteExplanation, sourceUrl } from './grades';
-import { MidiControl } from './midi';
+import { MidiProvider, useMidiKeys } from './midi';
+import { ReadingPractice } from './reading/ReadingPractice';
+import './studio.css';
+import { ScoreDisplay, useCurrentScoreLine, type ScoreLayout } from './ScoreDisplay';
 import { playNote as play } from './audio';
 const SightReading=lazy(()=>import('./sight/SightReading').then(module=>({default:module.SightReading})));
+
+const ChordLearning=lazy(()=>import('./chords/ChordLearning').then(module=>({default:module.ChordLearning})));
+const TechniquePractice = lazy(() => import('./technique/TechniquePractice'));
 
 const storageKey = 'note-garden-settings-v1';
 const allPitches = Array.from({ length: 49 }, (_, i) => i + 36);
@@ -13,12 +20,38 @@ const shortcuts: Record<string, number> = { '1': 0, '2': 2, '3': 4, '4': 5, '5':
 const shortcutLabels: Record<number, string> = { 0: '1', 2: '2', 4: '3', 5: '4', 7: '5', 9: '6', 11: '7', 1: 'Q', 3: 'W', 6: 'R', 8: 'T', 10: 'Y' };
 function loadSettings() { try { return normalizeSettings(JSON.parse(localStorage.getItem(storageKey) || '{}')); } catch { return defaults; } }
 
-function Staff({ notes, start, current, error }: { notes: Note[]; start: number; current: number; error: boolean }) {
+function TheoryLines({ notes, current, error, width, scale, expanded }: ScoreLayout & {
+  notes: Note[]; current: number; error: boolean;
+}) {
+  const keyed = notes[0]?.key !== undefined;
+  const firstX = keyed ? 235 : 85;
+  const spacing = keyed ? 78 : 94;
+  const units = Math.max(firstX + 42, width / scale);
+  const columns = Math.max(1, Math.min(10, 1 + Math.floor((units - firstX - 42) / spacing)));
+  const rows = [];
+  // Each generated group of ten has its own printed key and clef.
+  for (let group = 0; group < notes.length; group += 10) {
+    const end = Math.min(group + 10, notes.length);
+    for (let start = group; start < end; start += columns) {
+      const stop = Math.min(start + columns, end);
+      rows.push(<Staff key={start} notes={notes.slice(start, stop)} start={start} current={current}
+        error={error} units={units} firstX={firstX} spacing={spacing}/>);
+    }
+  }
+
+  const activeLine = Math.floor(current / 10) * 10 + Math.floor(current % 10 / columns) * columns;
+  const host = useCurrentScoreLine(activeLine, { width, scale, expanded });
+  return <div ref={host} className="sheet-content">{rows}</div>;
+}
+
+function Staff({ notes, start, current, error, units, firstX, spacing }: {
+  notes: Note[]; start: number; current: number; error: boolean; units: number; firstX: number; spacing: number;
+}) {
   // Extra vertical room covers C2–C6 even when a single clef is selected.
   const top = Math.min(38, ...notes.map(note => 130 - staffStep(note) * 6 - 20));
   const bottom = Math.max(158, ...notes.map(note => 130 - staffStep(note) * 6 + 20));
-  return <svg className="staff" data-key={notes[0]?.key} viewBox={`0 ${top} 1000 ${bottom - top + 42}`} role="img" aria-label={`第 ${start + 1} 至 ${start + notes.length} 題五線譜`}>
-    {[0, 1, 2, 3, 4].map(i => <line key={i} x1="26" x2="976" y1={130 - i * 12} y2={130 - i * 12} stroke="#69746e" strokeWidth="1" />)}
+  return <svg className="staff" data-key={notes[0]?.key} data-current-line={current >= start && current < start + notes.length} viewBox={`0 ${top} ${units} ${bottom - top + 42}`} role="img" aria-label={`第 ${start + 1} 至 ${start + notes.length} 題五線譜`}>
+    {[0, 1, 2, 3, 4].map(i => <line key={i} x1="26" x2={units - 6} y1={130 - i * 12} y2={130 - i * 12} stroke="#69746e" strokeWidth="1" />)}
     {notes[0]?.key !== undefined && <g className="row-signature">
       <text x="28" y={notes[0].clef === 'treble' ? 131 : notes[0].clef === 'bass' ? 116 : notes[0].clef === 'alto' ? 119 : 107} className="clef" fontSize={notes[0].clef === 'treble' ? 53 : 40} fill="#385a46">{notes[0].clef === 'treble' ? '𝄞' : notes[0].clef === 'bass' ? '𝄢' : '𝄡'}</text>
       {Array.from({ length: Math.abs(notes[0].key!) }, (_, i) => {
@@ -30,7 +63,7 @@ function Staff({ notes, start, current, error }: { notes: Note[]; start: number;
     </g>}
     {notes.map((note, i) => {
       const rowKey = note.key !== undefined;
-      const x = rowKey ? 240 + i * 78 : 85 + i * 94; const step = staffStep(note); const y = 130 - step * 6;
+      const x = firstX + i * spacing; const step = staffStep(note); const y = 130 - step * 6;
       const active = start + i === current; const done = start + i < current;
       const color = active ? (error ? '#d85050' : '#00a778') : done ? '#a1b5aa' : '#233b32';
       const down = step >= 4;
@@ -62,18 +95,18 @@ function NoteTrainer() {
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => { try { localStorage.setItem(storageKey, JSON.stringify(settings)); } catch { /* Storage is optional. */ } }, [settings]);
   useEffect(() => { const id = setInterval(() => setClock(Date.now()), 1000); return () => { clearInterval(id); clearTimeout(feedbackTimer.current); }; }, []);
-  function restart(s = settings) {
+  function restart(s = settings, repeat = false) {
     spellingCounts.current.clear();
-    const next = createSession(s, spellingCounts.current); sessionRef.current = next; setSession(next);
+    const next = repeat ? { ...sessionRef.current, index: 0, answered: 0, errors: 0, firstCorrect: 0, missed: false, started: null, finished: null } : createSession(s, spellingCounts.current); sessionRef.current = next; setSession(next);
     clearTimeout(feedbackTimer.current); setWrong(false); setPressed(null); setMessage('新一輪開始，慢慢來。');
   }
   function update(patch: Partial<Settings>, reset = true) {
     const next = normalizeSettings({ ...settings, ...patch }); setSettings(next); if (reset) restart(next);
   }
-  function selectGrade(grade: number) {
-    if (!grade) { update({ grade: 0 }); return; }
+  function gradeSettings(grade: number): Partial<Settings> {
+    if (!grade) return { grade: 0 };
     const profile = gradeProfiles[grade - 1];
-    update({ grade, low: profile.low, high: profile.high, clef: 'mixed', accidentals: true, rowKeys: true, traps: profile.traps });
+    return { grade, low: profile.low, high: profile.high, clef: 'mixed', accidentals: true, rowKeys: true, traps: profile.traps };
   }
   function submit(midi: number) {
     if (sessionRef.current.finished !== null) return;
@@ -97,6 +130,7 @@ function NoteTrainer() {
     }
     window.addEventListener('keydown', onKey); return () => window.removeEventListener('keydown', onKey);
   });
+  useMidiKeys(event => { if (event.kind === 'on') submit(event.midi); });
   const duration = session.started === null ? 0 : Math.max(0, Math.floor(((session.finished ?? clock) - session.started) / 1000));
   const elapsed = `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, '0')}`;
   const keys = allPitches.filter(n => n >= settings.low && n <= settings.high);
@@ -107,40 +141,85 @@ function NoteTrainer() {
   const firstRate = session.answered ? Math.round(session.firstCorrect / session.answered * 100) : 0;
   return <>
     <main>
-      <section className="intro"><div><div className="eyebrow">PLAY · LEARN · GROW</div><h1>讓音符，落在指尖。</h1><p>讀懂五線譜，彈出每一個音。從一個八度，走向更寬廣的音域。</p></div><div className="range-badge"><span>你的練習音域</span><strong>{pitchName(settings.low)} <em>—</em> {pitchName(settings.high)}</strong><small>中央 C = C4</small></div></section>
-      <section className="grade-panel" aria-label="ABRSM 難度分級"><div className="grade-heading"><strong>ABRSM 鋼琴識譜分級</strong><span>循序練習，也能挑戰易混淆音符</span></div><div className="grade-buttons"><button className={!settings.grade ? 'active' : ''} onClick={() => selectGrade(0)}>自訂</button>{gradeProfiles.map(p => <button key={p.grade} className={settings.grade === p.grade ? 'active' : ''} onClick={() => selectGrade(p.grade)}>Grade {p.grade}</button>)}</div><p>{settings.grade ? gradeProfiles[settings.grade - 1].description : '自由設定音域、譜號、調號與變音題。選擇級別可套用建議難度。'}</p><small>參照 ABRSM 樂理音高及調號範圍，鋼琴分級只用高低音譜號；6–8 級為本站進階識譜挑戰。中音、次中音供自訂樂理練習。 <a href={sourceUrl} target="_blank" rel="noreferrer">查看分級依據 ↗</a></small></section>
-      <section className="settings" aria-label="練習設定">
-        <div className="segmented"><button className={settings.mode === 'standard' ? 'selected' : ''} onClick={() => update({ mode: 'standard' })}>30 題練習</button><button className={settings.mode === 'infinite' ? 'selected' : ''} onClick={() => update({ mode: 'infinite' })}>∞ 無限練習</button></div>
-        <div className="setting-group"><span className="setting-label">音域</span><label className="sr-only" htmlFor="low">最低音</label><select id="low" value={settings.low} onChange={e => { const low = +e.target.value; update({ grade: 0, low, high: Math.max(low, settings.high) }); }}>{allPitches.map(n => <option key={n} value={n}>{pitchName(n)}</option>)}</select><span className="range-dash">—</span><label className="sr-only" htmlFor="high">最高音</label><select id="high" value={settings.high} onChange={e => { const high = +e.target.value; update({ grade: 0, high, low: Math.min(high, settings.low) }); }}>{allPitches.map(n => <option key={n} value={n}>{pitchName(n)}</option>)}</select></div>
-        <div className="setting-group"><label className="setting-label" htmlFor="clef">譜號</label><select id="clef" value={settings.clef} onChange={e => update({ grade: 0, clef: e.target.value as Settings['clef'] })}><option value="mixed">高低音混合</option><option value="treble">高音譜號</option><option value="bass">低音譜號</option><option value="alto">中音譜號（自訂樂理）</option><option value="tenor">次中音譜號（自訂樂理）</option></select></div>
-        <label className="toggle-label"><input type="checkbox" checked={settings.accidentals} onChange={e => update({ accidentals: e.target.checked })}/><span className="toggle"/>升降記號</label>
-        <label className="toggle-label"><input type="checkbox" checked={settings.rowKeys} onChange={e => update({ rowKeys: e.target.checked })}/><span className="toggle"/>每行不同調號</label>
-        <label className="toggle-label"><input type="checkbox" disabled={!!settings.grade && settings.grade < 3} checked={settings.traps} onChange={e => update({ traps: e.target.checked, accidentals: e.target.checked || settings.accidentals })}/><span className="toggle"/>陷阱題</label>
-      </section>
-      <p className="notation-help">每格一題，直線分隔後臨時記號重設；調號適用全行、所有八度。♮ 還原本位音，𝄪 升兩個半音，𝄫 降兩個半音。答對後顯示音高解析。</p>
+      <section className="intro"><div><div className="eyebrow">PLAY · LEARN · GROW</div><h1>讓音符，落在指尖。</h1><p>選擇級別，看譜，彈出對應琴鍵。</p></div><div className="range-badge"><span>你的練習音域</span><strong>{pitchName(settings.low)} <em>—</em> {pitchName(settings.high)}</strong><small>中央 C = C4</small></div></section>
+      <PracticeSettings value={settings} onApply={next => update(next)}
+        primary={(draft, patch) => <>      <section className="grade-panel" aria-label="ABRSM 難度分級"><div className="grade-heading"><strong>ABRSM 鋼琴識譜分級</strong><span>循序練習，也能挑戰易混淆音符</span></div><div className="grade-buttons"><button className={!draft.grade ? 'active' : ''} onClick={() => patch(gradeSettings(0))}>自訂</button>{gradeProfiles.map(p => <button key={p.grade} className={draft.grade === p.grade ? 'active' : ''} onClick={() => patch(gradeSettings(p.grade))}>Grade {p.grade}</button>)}</div><p>{draft.grade ? gradeProfiles[draft.grade - 1].description : '自由設定音域、譜號、調號與變音題。選擇級別可套用建議難度。'}</p></section>
+<div className="settings">        <div className="segmented"><button className={draft.mode === 'standard' ? 'selected' : ''} onClick={() => patch({ mode: 'standard' })}>30 題練習</button><button className={draft.mode === 'infinite' ? 'selected' : ''} onClick={() => patch({ mode: 'infinite' })}>∞ 無限練習</button></div>
+</div></>}
+        advanced={(draft, patch) => <div className="settings">        <div className="setting-group"><span className="setting-label">音域</span><label className="sr-only" htmlFor="low">最低音</label><select id="low" value={draft.low} onChange={e => { const low = +e.target.value; patch({ grade: 0, low, high: Math.max(low, draft.high) }); }}>{allPitches.map(n => <option key={n} value={n}>{pitchName(n)}</option>)}</select><span className="range-dash">—</span><label className="sr-only" htmlFor="high">最高音</label><select id="high" value={draft.high} onChange={e => { const high = +e.target.value; patch({ grade: 0, high, low: Math.min(high, draft.low) }); }}>{allPitches.map(n => <option key={n} value={n}>{pitchName(n)}</option>)}</select></div>
+        <div className="setting-group"><label className="setting-label" htmlFor="clef">譜號</label><select id="clef" value={draft.clef} onChange={e => patch({ grade: 0, clef: e.target.value as Settings['clef'] })}><option value="mixed">高低音混合</option><option value="treble">高音譜號</option><option value="bass">低音譜號</option><option value="alto">中音譜號（自訂樂理）</option><option value="tenor">次中音譜號（自訂樂理）</option></select></div>
+        <label className="toggle-label"><input type="checkbox" checked={draft.accidentals} onChange={e => patch({ accidentals: e.target.checked })}/><span className="toggle"/>升降記號</label>
+        <label className="toggle-label"><input type="checkbox" checked={draft.rowKeys} onChange={e => patch({ rowKeys: e.target.checked })}/><span className="toggle"/>每行不同調號</label>
+        <label className="toggle-label"><input type="checkbox" disabled={!!draft.grade && draft.grade < 3} checked={draft.traps} onChange={e => patch({ traps: e.target.checked, accidentals: e.target.checked || draft.accidentals })}/><span className="toggle"/>陷阱題</label>
+</div>}
+      />
+      <details className="practice-help"><summary>操作說明與分級依據</summary><small>參照 ABRSM 樂理音高及調號範圍，鋼琴分級只用高低音譜號；6–8 級為本站進階識譜挑戰。中音、次中音供自訂樂理練習。 <a href={sourceUrl} target="_blank" rel="noreferrer">查看分級依據 ↗</a></small>      <p className="notation-help">每格一題，直線分隔後臨時記號重設；調號適用全行、所有八度。♮ 還原本位音，𝄪 升兩個半音，𝄫 降兩個半音。答對後顯示音高解析。</p>
+</details>
       <section className="sheet-card" aria-label="樂譜練習">
         <div className="sheet-toolbar"><div className="sheet-title"><span className="live-dot"/>{session.finished !== null ? '本輪已完成' : '跟著音符，慢慢前進'}<span className="sheet-subtitle">{settings.accidentals ? '自然音與升降音' : '自然音練習'}</span></div><div className="stats"><span>進度 <strong>{session.answered}<small>{settings.mode === 'standard' ? ' / 30' : ' 題'}</small></strong></span><span>錯誤 <strong>{session.errors}</strong></span><button className="icon-button" title="重新開始" aria-label="重新開始" onClick={() => restart()}>↻</button></div></div>
         <div className="progress-track"><div style={{ width: `${settings.mode === 'standard' ? session.answered / 30 * 100 : session.index * 10}%` }}/></div>
-        <div className="sheet-scroll"><div className="sheet-content">{Array.from({ length: settings.mode === 'standard' ? 3 : 1 }, (_, row) => <Staff key={row} notes={session.notes.slice(row * 10, row * 10 + 10)} start={row * 10} current={session.index} error={wrong}/>)}</div></div>
+        <ScoreDisplay label="單音樂理五線譜">{layout =>
+          <TheoryLines {...layout} notes={session.notes} current={session.index} error={wrong}/>}
+        </ScoreDisplay>
         <div className={`feedback ${wrong ? 'error' : ''}`} role="status" aria-live="polite"><span>{wrong ? '○' : '✧'}</span> {message}<time>{elapsed}</time></div>
-        {session.finished !== null && <div className="result"><div className="eyebrow">SESSION COMPLETE</div><h2>今天的 30 個音符，完成了。</h2><div className="result-stats"><span><strong>{elapsed}</strong>練習耗時</span><span><strong>{session.errors}</strong>錯誤次數</span><span><strong>{firstRate}%</strong>首次答對率</span></div><button className="primary-button" onClick={() => restart()}>再練習一輪 →</button></div>}
+        {session.finished !== null && <div className="result"><div className="eyebrow">SESSION COMPLETE</div><h2>今天的 30 個音符，完成了。</h2><div className="result-stats"><span><strong>{elapsed}</strong>練習耗時</span><span><strong>{session.errors}</strong>錯誤次數</span><span><strong>{firstRate}%</strong>首次答對率</span></div><div className="result-actions"><button onClick={() => restart(settings, true)}>重練本輪</button><button className="primary-button" onClick={() => restart()}>下一輪 →</button></div></div>}
       </section>
-      <section className="piano-section" aria-label="作答鋼琴"><div className="piano-heading"><div><span className="eyebrow">YOUR KEYBOARD</span><h2>找到它，彈出來。</h2></div><p>音名與八度都要正確 <span>·</span> 左右滑動查看琴鍵</p></div>
-        <MidiControl onNote={submit}/>
+      <details className="piano-drawer"><summary>畫面琴鍵與快捷鍵</summary><section className="piano-section" aria-label="作答鋼琴"><div className="piano-heading"><div><span className="eyebrow">YOUR KEYBOARD</span><h2>找到它，彈出來。</h2></div><p>音名與八度都要正確 <span>·</span> 左右滑動查看琴鍵</p></div>
         <div className="piano-shell"><div className="piano-controls"><div className="octave-control"><span>作答八度</span><button aria-label="降低八度" disabled={octave === 2} onClick={() => setOctave(o => o - 1)}>←</button><strong>C{octave}–B{octave}</strong><button aria-label="提高八度" disabled={octave === 6} onClick={() => setOctave(o => o + 1)}>→</button></div><div className="piano-actions"><button aria-pressed={!settings.muted} onClick={() => update({ muted: !settings.muted }, false)}>{settings.muted ? '♩ 聲音關閉' : '♫ 聲音開啟'}</button><button aria-pressed={settings.hints} onClick={() => update({ hints: !settings.hints }, false)}>{settings.hints ? '隱藏提示' : '顯示提示'}</button></div></div>
           <div className="keyboard-scroll"><div className="keyboard" style={{ width }}>
             {whites.map((midi, i) => <button key={midi} disabled={midi < settings.low} aria-label={pitchName(midi)} className={`piano-key white ${pressed === midi ? 'pressed' : ''} ${Math.floor(midi / 12) - 1 === octave ? 'keyboard-octave' : ''}`} style={{ left: i * 46 }} onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); submit(midi); }} onClick={e => { if (e.detail === 0) submit(midi); }}>{settings.hints && <><span className="key-name">{pitchName(midi)}</span>{Math.floor(midi / 12) - 1 === octave && <kbd>{shortcutLabels[midi % 12]}</kbd>}</>}</button>)}
             {keys.filter(isBlack).map(midi => { const before = whites.filter(n => n < midi).length; return <button key={midi} aria-label={pitchName(midi)} className={`piano-key black ${pressed === midi ? 'pressed' : ''}`} style={{ left: before * 46 - 14 }} onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); submit(midi); }} onClick={e => { if (e.detail === 0) submit(midi); }}>{settings.hints && <><span className="key-name">{pitchName(midi)}</span>{Math.floor(midi / 12) - 1 === octave && <kbd>{shortcutLabels[midi % 12]}</kbd>}</>}</button>; })}
           </div></div><div className="piano-footnote"><span><i/> 綠色底線標示電腦鍵盤目前八度</span><span>← → 切換八度</span></div></div>
         <p className="keyboard-help">白鍵 <kbd>1</kbd> – <kbd>7</kbd> <span>／</span> 黑鍵 <kbd>Q</kbd> <kbd>W</kbd> <kbd>R</kbd> <kbd>T</kbd> <kbd>Y</kbd> <span>／</span> 點擊琴鍵也能作答</p>
-      </section>
-      <footer>NOTE GARDEN <span>每個音符，都是一點進步。</span></footer>
+      </section></details>
     </main>
   </>;
 }
-function App(){
-  const [page,setPage]=useState<'notes'|'sight'>(()=>location.hash==='#sight'?'sight':'notes');
-  function navigate(next:'notes'|'sight'){setPage(next);history.replaceState(null,'',next==='sight'?'#sight':'#notes');window.scrollTo(0,0);}
-  return <><header className="site-header"><a className="brand" href="./"><span className="brand-icon">♫</span> 音符花園<span className="brand-en">NOTE GARDEN</span></a><nav className="practice-navigation" aria-label="練習模式"><button className={page==='notes'?'nav-active':''} aria-current={page==='notes'?'page':undefined} onClick={()=>navigate('notes')}>♧ 識譜練習</button><button className={page==='sight'?'nav-active':''} aria-current={page==='sight'?'page':undefined} onClick={()=>navigate('sight')}>♫ 視奏訓練</button></nav><span className="header-note">每天一點，讓讀譜成為直覺。</span></header>{page==='notes'?<NoteTrainer/>:<Suspense fallback={<main><p role="status">正在載入鋼琴視奏…</p></main>}><SightReading/></Suspense>}</>;
+function NotesPage() {
+  const [bank, setBank] = useState(() => {
+    try { return localStorage.getItem('note-garden-reading-bank') ?? (localStorage.getItem(storageKey) ? 'theory' : 'piano'); }
+    catch { return 'piano'; }
+  });
+  function select(next: 'piano' | 'theory') {
+    setBank(next);
+    try { localStorage.setItem('note-garden-reading-bank', next); } catch { /* Optional storage. */ }
+  }
+  const theory = bank === 'theory';
+  return <>
+    <div className="reading-nav"><h1 className={theory ? 'sr-only' : undefined}>識譜練習</h1><div className="studio-switch" aria-label="識譜題庫">
+      <button aria-pressed={!theory} onClick={() => select('piano')}>鋼琴分級</button>
+      <button aria-pressed={theory} onClick={() => select('theory')}>單音樂理／自訂</button>
+    </div></div>
+    {theory ? <NoteTrainer/> : <main className="reading-main"><ReadingPractice/></main>}
+  </>;
+}
+
+type PracticePage = 'notes' | 'chords' | 'technique' | 'sight' | 'sight/library' | 'sight/import' | 'sight/two-voice';
+export function App(){
+  const readPage = (): PracticePage => {
+    const route = location.hash.slice(1);
+    return route === 'technique' || route === 'chords' || route === 'sight' || route === 'sight/library' || route === 'sight/import' || route === 'sight/two-voice' ? route : 'notes';
+  };
+  const [page,setPage]=useState(readPage);
+  useEffect(() => {
+    function sync() {
+      setPage(readPage());
+      if (location.hash === '#convert') history.replaceState(null, '', '#notes');
+    }
+    sync(); window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  function navigate(next:PracticePage){setPage(next);history.replaceState(null,'','#'+next);window.scrollTo(0,0);}
+  const sight = page.startsWith('sight');
+  const source = page === 'sight/import' ? 'import' : page === 'sight/library' ? 'library' : page === 'sight/two-voice' ? 'two-voice' : 'generated';
+  const modes = [['notes', '♧ 識譜練習'], ['sight', '♫ 視奏訓練'], ['chords', '♬ 和弦學習'], ['technique', '♩ 指法練習']] as const;
+  return <><header className="site-header"><a className="brand" href="./"><span className="brand-icon">♫</span> 音符花園<span className="brand-en">NOTE GARDEN</span></a>
+    <nav className="practice-navigation" aria-label="練習模式">{modes.map(([route, label]) => {
+      const active = route === 'sight' ? sight : route === page;
+      return <button key={route} className={active ? 'nav-active' : ''} aria-current={active ? 'page' : undefined} onClick={() => navigate(route)}>{label}</button>;
+    })}</nav></header>
+    <MidiProvider>{page === 'notes' ? <NotesPage/> : <Suspense fallback={<main><p role="status">正在載入練習…</p></main>}>
+      {page === 'technique' ? <TechniquePractice/> : page === 'chords' ? <ChordLearning/> : <SightReading source={source} onSourceChange={value=>navigate(value==='generated'?'sight':`sight/${value}`)}/>}
+    </Suspense>}</MidiProvider></>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);
