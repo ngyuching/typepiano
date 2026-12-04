@@ -1,3 +1,4 @@
+import type { PracticeRange } from './practiceRange';
 import { composeExercise } from './composition';
 import type { CompositionPlan } from './composition';
 import type { Note } from '../music';
@@ -35,9 +36,9 @@ export type ScoreVoice = 1 | 2;
 export type ScoreEvent = { id: string; hand: Hand; voice?: ScoreVoice; bar: number; tick: number; duration: number; notes: (Note & { soundingTicks?: number; finger?: number })[]; clef: 'treble' | 'bass'; tuplet?: string; tieFrom?: string; tieTo?: string; wholeBarRest?: boolean; notationId?: string };
 export type PhraseMark = { from: string; to: string; hand: Hand };
 export type DynamicMark = { eventId: string; value: 'p' | 'mp' | 'mf' };
-export type MeasureVisit = { bar: number; start: number; end: number; writtenStart: number; beatTicks: number; accents: number[]; events: ScoreEvent[] };
+export type MeasureVisit = { bar: number; start: number; end: number; writtenStart: number; barTicks?: number; beatTicks: number; accents: number[]; events: ScoreEvent[] };
 export type ImportedNotation = { xml: XMLDocument; staffHands: Hand[]; writtenEvents: ScoreEvent[]; visits: MeasureVisit[]; initialBpm?: number };
-export type PracticeScore = { id: string; title?: string; grade?: number; key: string; keyCount: number; meter: string; bars: number; barTicks: number; totalTicks: number; beatTicks: number; groups: number[]; events: ScoreEvent[]; phrases: PhraseMark[]; dynamics: DynamicMark[]; tempoText: string; staffHands?: readonly Hand[]; imported?: ImportedNotation };
+export type PracticeScore = { id: string; title?: string; grade?: number; key: string; keyCount: number; meter: string; bars: number; barTicks: number; totalTicks: number; beatTicks: number; groups: number[]; events: ScoreEvent[]; phrases: PhraseMark[]; dynamics: DynamicMark[]; tempoText: string; practiceRange?: PracticeRange; staffHands?: readonly Hand[]; imported?: ImportedNotation };
 export type ImportedScore = PracticeScore & { title: string; imported: ImportedNotation };
 export type Exercise = PracticeScore & { grade: number; seed: number; generatorVersion: number; composition: CompositionPlan };
 
@@ -136,10 +137,10 @@ export function assessInput(expected:ExpectedNote[],state:Assessment,midi:number
   const wrong=expected.some(n=>!used.has(n.id)&&Math.abs(timeSeconds-n.tick*tickSeconds)*1000<=broad);
   return {...state,extras:state.extras+1,wrong:state.wrong+(wrong?1:0)};
 }
-export type PerformanceResult = { id:string; exerciseId:string; grade?:number; importedTitle?:string; mode:'timed'|'slow'; hands:SightReadingSettings['hands']; bpm:number; completedAt:string; listened:boolean; expected:number; matched:number; missed:number; extras:number; wrong:number; pitchScore:number; rhythmScore:number|null; hintedGroups?:number; focus?:Focus; attack?:AttackMode };
+export type PerformanceResult = { id:string; exerciseId:string; grade?:number; importedTitle?:string; practiceRange?:PracticeRange; mode:'timed'|'slow'; hands:SightReadingSettings['hands']; bpm:number; completedAt:string; listened:boolean; expected:number; matched:number; missed:number; extras:number; wrong:number; pitchScore:number; rhythmScore:number|null; hintedGroups?:number; focus?:Focus; attack?:AttackMode };
 export function summarize(ex:PracticeScore,s:SightReadingSettings,state:Assessment,listened:boolean,hintedGroups?:number):PerformanceResult {
   const total=expectedNotes(ex,s.hands).length; const matched=state.matches.length;
-  return {...(s.mode==='slow'&&hintedGroups!==undefined?{hintedGroups}:{}),id:crypto.randomUUID(),exerciseId:ex.id,grade:ex.grade,importedTitle:ex.imported?ex.title:undefined,mode:s.mode,hands:s.hands,focus:s.focus,attack:s.mode==='slow'?s.attack:undefined,bpm:s.bpm,completedAt:new Date().toISOString(),listened,expected:total,matched,missed:Math.max(0,total-matched),extras:state.extras,wrong:state.wrong,pitchScore:Math.round(matched/Math.max(1,total+state.extras)*100),rhythmScore:s.mode==='slow'?null:Math.round(state.matches.filter(m=>m.onTime).length/Math.max(1,total)*100)};
+  return {...(s.mode==='slow'&&hintedGroups!==undefined?{hintedGroups}:{}),id:crypto.randomUUID(),exerciseId:ex.id,grade:ex.grade,importedTitle:ex.imported?ex.title:undefined,practiceRange:ex.practiceRange,mode:s.mode,hands:s.hands,focus:s.focus,attack:s.mode==='slow'?s.attack:undefined,bpm:s.bpm,completedAt:new Date().toISOString(),listened,expected:total,matched,missed:Math.max(0,total-matched),extras:state.extras,wrong:state.wrong,pitchScore:Math.round(matched/Math.max(1,total+state.extras)*100),rhythmScore:s.mode==='slow'?null:Math.round(state.matches.filter(m=>m.onTime).length/Math.max(1,total)*100)};
 }
 export function slowInput(expected:ExpectedNote[],state:Assessment,midi:number):Assessment {
   const used=new Set(state.matches.map(m=>m.id)); const remaining=expected.filter(n=>!used.has(n.id));

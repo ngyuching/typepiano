@@ -131,11 +131,11 @@ export function parseMusicXML(xml: string, fileName: string): ImportedScore {
   if (!writtenEvents.some(event => event.notes.length)) throw Error('樂譜中找不到可練習的鋼琴音符。');
   let totalTicks = 0;
   const visits: MeasureVisit[] = playbackOrder(sheet).map((bar, visit) => {
-    const { writtenStart, duration, beatTicks, accents, events: written } = measures[bar];
+    const { writtenStart, duration, barTicks, beatTicks, accents, events: written } = measures[bar];
     const start = totalTicks;
     totalTicks += duration;
     const events = written.map(e => ({ ...e, id: `${visit}-${e.id}`, notationId: e.id, tick: start + e.tick - writtenStart }));
-    return { bar, start, end: totalTicks, writtenStart, beatTicks, accents, events };
+    return { bar, start, end: totalTicks, writtenStart, barTicks, beatTicks, accents, events };
   });
   const signature = firstStaff.find((i): i is KeyInstruction => i instanceof KeyInstruction);
   const keyCount = signature?.Key ?? 0, minor = signature?.Mode === KeyEnum.minor;
