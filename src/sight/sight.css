@@ -129,3 +129,19 @@
   .two-voice-settings > label { flex-basis: 40%; }
   .two-voice-settings input[type='number'] { width: 90px; }
 }
+
+.library-progress {
+  padding: 10px 18px; border-bottom: 1px solid var(--studio-border);
+  color: var(--studio-ink); background: #f4f8f4; font-size: 13px;
+}
+.library-progress > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 14px; }
+.library-progress strong { color: var(--studio-forest); }
+.library-progress p, .library-progress details { color: var(--studio-muted); margin: 4px 0 0; }
+.library-progress summary { cursor: pointer; width: fit-content; min-height: 26px; display: list-item; }
+.library-progress button {
+  margin-block: 7px 2px; min-height: 44px; padding-inline: 10px; border: 1px solid var(--studio-border);
+  background: white; color: var(--studio-forest); border-radius: 6px; font: inherit; font-weight: 650;
+}
+.library-progress button:disabled { opacity: .6; }
+.library-titles small { white-space: normal; }
+@media (max-width: 540px) { .library-progress { padding-inline: 10px; } }

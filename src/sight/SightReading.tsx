@@ -9,6 +9,8 @@ import { assessInput, beatLabel, demonstrationNotes, emptyAssessment, expectedNo
 import { readMusicXML } from './importMusicXML';
 import { generateFreshExercise, generationHistoryKey, parseGeneratedHistory, rememberGenerated } from './diversity';
 import { libraryById, libraryPieces, type LibraryPiece } from './library';
+import { LibraryProgress } from './LibraryProgressPanel';
+import { addLibraryResult, libraryProgressKey, loadLibraryProgress, nextPracticeStep, progressLabel } from './libraryProgress';
 import { Guidance } from './Guidance';
 import { nextGuidedGroup } from './guided';
 import { Score } from './Score';
@@ -125,6 +127,16 @@ function SightPractice({ source, memory, onLockChange }: { source: ReadySource; 
   const [phase,setPhase]=useState<Phase>('idle');
   const [assessment,setAssessment]=useState(emptyAssessment);const [tick,setTick]=useState(-1);const [count,setCount]=useState(0);const [listened,setListened]=useState(()=>heardBefore(exercise,memory));const listenedRef=useRef(listened);
   const [result,setResult]=useState<PerformanceResult|null>(null);const [history,setHistory]=useState(loadHistory);const [notice,setNotice]=useState('先觀察調號、拍子與雙手位置，再開始視奏。');
+  const [progress, setProgress] = useState(() => {
+    if (!piece) return {};
+    let stored: string | null = null;
+    try { stored = localStorage.getItem(libraryProgressKey); } catch { /* Optional storage. */ }
+    return loadLibraryProgress(stored, history);
+  });
+  useEffect(() => {
+    if (!piece) return;
+    try { localStorage.setItem(libraryProgressKey, JSON.stringify(progress)); } catch { /* Optional storage. */ }
+  }, [piece, progress]);
   const [octave,setOctave]=useState(4);const [pressed,setPressed]=useState<number[]>([]);const [starting,setStarting]=useState(false);
   const run=useRef<Run|null>(null);const token=useRef(0);const held=useRef(new HeldKeys());const physical=useRef(new Map<string,number>());
   const [hintTick,setHintTick]=useState<number|null>(null);const [wrongFlash,setWrongFlash]=useState(false);
@@ -146,7 +158,7 @@ function SightPractice({ source, memory, onLockChange }: { source: ReadySource; 
   useEffect(()=>{if(!('generatorVersion' in exercise))return;try{const recent=parseGeneratedHistory(localStorage.getItem(generationHistoryKey));localStorage.setItem(generationHistoryKey,JSON.stringify(rememberGenerated(recent,exercise)));}catch{/* Optional storage. */}},[exercise]);
   function clearRun(){token.current++;const active=run.current;run.current=null;active?.cancel.forEach(cancel=>cancel());held.current.next();setStarting(false);setHintTick(null);setWrongFlash(false);clearTimeout(wrongTimer.current);}
   function abort(message='已停止，本次不記錄成績；可重練原曲。'){if(!run.current&&!starting)return;clearRun();setPhase('aborted');setTick(-1);setNotice(message);}
-  function complete(active:Run){const {settings:s,exercise:ex}=current.current;const record=summarize(ex,s,active.assessment,listenedRef.current,s.mode==='slow'?active.hintedGroups.size:undefined);clearRun();setAssessment(active.assessment);setResult(record);setPhase('complete');setTick(-1);setNotice('練習完成。查看音高與起音節奏，再選擇重練或換一首。');setHistory(previous=>{const next=[record,...previous].slice(0,20);try{localStorage.setItem(resultsKey,JSON.stringify(next));}catch{/* Optional storage. */}return next;});}
+  function complete(active:Run){const {settings:s,exercise:ex}=current.current;const record=summarize(ex,s,active.assessment,listenedRef.current,s.mode==='slow'?active.hintedGroups.size:undefined);clearRun();setAssessment(active.assessment);setResult(record);setPhase('complete');setTick(-1);setNotice('練習完成。查看音高與起音節奏，再選擇重練或換一首。');if (libraryById.has(ex.id)) setProgress(prev => addLibraryResult(prev, record));setHistory(previous=>{const next=[record,...previous].slice(0,20);try{localStorage.setItem(resultsKey,JSON.stringify(next));}catch{/* Optional storage. */}return next;});}
   function countIn(active:Run,at:number){const {exercise:ex,settings:s}=current.current;active.start=at+ex.barTicks*secondsPerTick(ex,s.bpm);active.nextClick=-ex.barTicks;active.phase='countin';setPhase('countin');setNotice('預備拍，跟著節拍準備開始。');}
   async function begin(kind:'timed'|'slow'|'demo',skipPreview=false){
     if(locked)return;const ticket=++token.current;setStarting(true);setResult(null);setAssessment(emptyAssessment());setTick(-1);held.current.next();setHintTick(null);setWrongFlash(false);clearTimeout(wrongTimer.current);
@@ -303,7 +315,7 @@ function SightPractice({ source, memory, onLockChange }: { source: ReadySource; 
           aria-pressed={piece.grade === grade} onClick={() => { if (piece.grade !== grade) selectPiece(libraryPieces.find(p => p.grade === grade)!); }}>Grade {grade}</button>)}</div>
       <div className="library-titles" role="group" aria-label={`Grade ${piece.grade} 曲目`}>{gradePieces.map(item =>
         <button type="button" key={item.id} disabled={locked} aria-pressed={item.id === piece.id} onClick={() => { selectPiece(item); close(); }}>
-          <span>{item.title}</span><small>{keyLabel(item.keyCount, item.key.endsWith('m')).toUpperCase()} · {item.meter}</small>
+          <span>{item.title}</span><small>{keyLabel(item.keyCount, item.key.endsWith('m')).toUpperCase()} · {item.meter} · {progressLabel(progress[item.id])}</small>
         </button>)}</div>
     </section>}</SightOptions>}
     <SightOptions label="練習設定">{() => <>
@@ -330,6 +342,12 @@ function SightPractice({ source, memory, onLockChange }: { source: ReadySource; 
       <div className="sight-toolbar"><div><strong>{exercise.title ?? keyName}</strong><span>{imported ? 'MusicXML' : `Grade ${exercise.grade}`} · {exercise.title && keyName + ' · '}{exercise.meter} · {exercise.bars} 小節{imported && ` · ♩ = ${settings.bpm}`}{settings.short?'（自訂長度）':''}</span></div>
         {listened && <span className="heard-badge">已聆聽 · 非首次視奏</span>}
       </div>
+      {piece && <LibraryProgress piece={piece} gradePieces={gradePieces} progress={progress} settings={settings} locked={locked}
+        onSettings={update} onPiece={next => {
+          if (locked) return;
+          const step = nextPracticeStep(progress[next.id]);
+          openRound({ exercise: next, settings: { ...settings, grade: next.grade, mode: step?.mode ?? 'slow', hands: step?.hands ?? 'both' } });
+        }}/>}
       <SightTransport start={phase !== 'complete' ? { label: startLabel + ' →', onClick: start } : undefined}
         demo={{ label: '♫ 示範播放', onClick: demo }} stop={stop} skip={skip} ready={scoreReady}
         next={imported ? undefined : { label: piece ? '下一首短曲' : '產生新曲 ↻', onClick: () => newExercise() }}/>
