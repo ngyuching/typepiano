@@ -12,6 +12,7 @@ import { libraryById, libraryPieces, type LibraryPiece } from './library';
 import { Guidance } from './Guidance';
 import { nextGuidedGroup } from './guided';
 import { Score } from './Score';
+import { SightOptions, SightTransport } from './SightControls';
 import { TwoVoicePractice } from './TwoVoicePractice';
 import './sight.css';
 import { PracticeSettings } from '../PracticeSettings';
@@ -26,7 +27,7 @@ type SightMemory = {
   heardPieces: Set<string>;
 };
 let recentImport: { settings: SightReadingSettings; exercise: ImportedScore; listened: boolean } | undefined;
-const sources = [{ id: 'generated', label: '即時生成' }, { id: 'library', label: '預先生成的視奏短曲' }, { id: 'import', label: '匯入 MusicXML' }, { id: 'two-voice', label: '同手二聲部' }] as const;
+const sources = [{ id: 'generated', label: '即時生成' }, { id: 'library', label: '視奏曲庫' }, { id: 'import', label: '匯入 MusicXML' }, { id: 'two-voice', label: '同手二聲部' }] as const;
 function loadSettings(){try{return sanitizeSight(JSON.parse(localStorage.getItem(settingsKey)||'{}'));}catch{return sightDefaults;}}
 function loadHistory():PerformanceResult[]{try{const value=JSON.parse(localStorage.getItem(resultsKey)||'[]');return Array.isArray(value)?value.filter(v=>v&&typeof v.id==='string'&&typeof v.pitchScore==='number').slice(0,20):[];}catch{return [];}}
 function freshScore(settings: SightReadingSettings) {
@@ -280,18 +281,32 @@ function SightPractice({ source, memory, onLockChange }: { source: ReadySource; 
   const guidedGroup=useMemo(()=>phase==='slow'?nextGuidedGroup(exercise,settings.hands,assessment,expected):null,[phase,exercise,settings.hands,assessment,expected]);
   function toggleHint(){if(!guidedGroup||run.current?.phase!=='slow')return;if(hintTick===guidedGroup.tick)setHintTick(null);else{run.current.hintedGroups.add(guidedGroup.tick);setHintTick(guidedGroup.tick);}}
   const keyName = keyLabel(exercise.keyCount, exercise.key.endsWith('m')).toUpperCase();
+  const phaseLabel = phase === 'preview' ? `預覽 ${count} 秒` : phase === 'countin' ? `預備 ${count}`
+    : currentBar ? `第 ${currentBar} / ${exercise.bars} 小節` : phase === 'complete' ? '本輪完成' : '準備就緒';
+  const fullscreenStatus = phase === 'slow' || phase === 'playing' ? `${phaseLabel} · ${assessment.matches.length} / ${expected.length} 音`
+    : phase === 'demo' ? `示範 · ${phaseLabel}`
+    : phase === 'preview' || phase === 'countin' || phase === 'complete' ? phaseLabel : notice;
+  const startLabel = phase === 'aborted' || phase === 'complete' ? '重練原曲' : '開始練習';
+  const start = () => void begin(settings.mode);
+  const demo = () => void begin('demo', true);
+  const stop = locked ? () => abort() : undefined;
+  const skip = phase === 'preview' ? () => {
+    const active = run.current;
+    if (active) countIn(active, audioContext().currentTime + .1);
+  } : undefined;
   return <>
-    <div className="practice-workbench sight-workbench"><aside>
-    {piece && <section className="grade-panel library-picker" aria-label="預先生成的曲庫">
+    <div className="practice-workbench sight-workbench sight-practice-workbench"><aside>
+    {piece && <SightOptions label="選擇曲目">{close => <section className="grade-panel library-picker" aria-label="預先生成的曲庫">
       <div className="grade-heading"><strong>選擇曲目</strong></div>
       <div className="grade-buttons" role="group" aria-label="曲庫級別">{[1, 2, 3, 4].map(grade =>
         <button type="button" key={grade} disabled={locked} className={piece.grade === grade ? 'active' : ''}
           aria-pressed={piece.grade === grade} onClick={() => { if (piece.grade !== grade) selectPiece(libraryPieces.find(p => p.grade === grade)!); }}>Grade {grade}</button>)}</div>
       <div className="library-titles" role="group" aria-label={`Grade ${piece.grade} 曲目`}>{gradePieces.map(item =>
-        <button type="button" key={item.id} disabled={locked} aria-pressed={item.id === piece.id} onClick={() => selectPiece(item)}>
+        <button type="button" key={item.id} disabled={locked} aria-pressed={item.id === piece.id} onClick={() => { selectPiece(item); close(); }}>
           <span>{item.title}</span><small>{keyLabel(item.keyCount, item.key.endsWith('m')).toUpperCase()} · {item.meter}</small>
         </button>)}</div>
-    </section>}
+    </section>}</SightOptions>}
+    <SightOptions label="練習設定">{() => <>
     <PracticeSettings key={piece?.id} value={settings} locked={locked} onApply={update}
       primary={(draft, patch) => <>{generated && <section className="grade-panel"><div className="grade-heading"><strong>鋼琴視奏分級</strong><span>獨立的鋼琴演奏難度設定</span></div><div className="grade-buttons">{sightProfiles.map(p=><button key={p.grade} disabled={locked} className={draft.grade===p.grade?'active':''} aria-pressed={draft.grade === p.grade} onClick={()=>patch(sanitizeSight({...draft,grade:p.grade}))}>Grade {p.grade}</button>)}</div><p>{sightProfiles[draft.grade-1].description} · {draft.grade===1?'雙手輪流演奏':'可雙手同奏，也可分手練習'}</p></section>}
 <div className="sight-settings">      <label>練習方式<select value={draft.mode} onChange={e=>patch({mode:e.target.value as SightReadingSettings['mode']})}><option value="slow">引導慢練</option><option value="timed">跟拍挑戰</option></select></label>
@@ -309,14 +324,26 @@ function SightPractice({ source, memory, onLockChange }: { source: ReadySource; 
     <label className="cursor-setting"><input type="checkbox" checked={settings.cursor} onChange={e=>setRound({exercise,settings:{...settings,cursor:e.target.checked}})}/>顯示游標</label>
     <details className="practice-help"><summary>{imported ? '操作說明' : '操作說明與分級依據'}</summary>{imported ? <small>依原譜的反覆記號前進。跟拍與示範使用設定的固定速度，延音線只需在起音時彈一次。</small> : <small>參照 <a target="_blank" rel="noreferrer" href={syllabusUrl}>ABRSM 鋼琴視奏分級</a> 設計核心練習；不含弱起、延長記號、變速、八度記號、踏板、琶音或裝飾音。本站分數不等同官方考試評分。</small>}    <p className="notation-help">{settings.mode==='slow'?'引導慢練不計時間，按開始即可彈；速度只影響示範播放。':'跟拍挑戰會按時間前進。'} 速度單位：{beatLabel(exercise)} = {settings.bpm} BPM · 拍組 {exercise.groups.join('+')} · {settings.mode==='slow'?'只判斷音高，不評節奏；延遲校正只用於跟拍挑戰。':'正校正值會扣除輸入延遲。只評音高與起音，不扣放鍵、力度或踏板分數。'}</p>
 </details>
+    </>}</SightOptions>
     </aside>
     <section className="sight-sheet">
-      <div className="sight-toolbar"><div><strong>{exercise.title ?? keyName}</strong><span>{imported ? 'MusicXML' : `Grade ${exercise.grade}`} · {exercise.title && keyName + ' · '}{exercise.meter} · {exercise.bars} 小節{imported && ` · ♩ = ${settings.bpm}`}{settings.short?'（自訂長度）':''}</span></div><span className={listened?'heard-badge':'fresh-badge'}>{listened?'已聆聽 · 非首次視奏':'未聆聽示範'}</span></div>
-      {piece && <p className="library-study"><strong>練習重點</strong>{piece.study}</p>}
-      <div className="sight-transport">{phase!=='complete'&&<button className="primary-button" disabled={locked || (!!imported && !scoreReady)} onClick={()=>void begin(settings.mode)}>{phase==='aborted'?'重練原曲':'開始練習'} →</button>}<button disabled={locked || (!!imported && !scoreReady)} onClick={()=>void begin('demo',true)}>♫ 示範播放</button>{!imported && <button disabled={locked} onClick={()=>newExercise()}>{piece?'下一首短曲':'產生新曲 ↻'}</button>}{locked&&<button className="stop-button" onClick={()=>abort()}>停止</button>}{phase==='preview'&&<button onClick={()=>{const active=run.current;if(active)countIn(active,audioContext().currentTime+.1);}}>略過預覽 →</button>}</div>
-      <div className="sight-status" role="status"><span>{phase==='preview'?`預覽 ${count} 秒`:phase==='countin'?`預備 ${count}`:currentBar?`第 ${currentBar} / ${exercise.bars} 小節`:phase==='complete'?'本輪完成':'準備就緒'}</span><p>{notice}</p><strong>{assessment.matches.length} / {expected.length} 音</strong></div>
+      <div className="sight-toolbar"><div><strong>{exercise.title ?? keyName}</strong><span>{imported ? 'MusicXML' : `Grade ${exercise.grade}`} · {exercise.title && keyName + ' · '}{exercise.meter} · {exercise.bars} 小節{imported && ` · ♩ = ${settings.bpm}`}{settings.short?'（自訂長度）':''}</span></div>
+        {listened && <span className="heard-badge">已聆聽 · 非首次視奏</span>}
+      </div>
+      <SightTransport start={phase !== 'complete' ? { label: startLabel + ' →', onClick: start } : undefined}
+        demo={{ label: '♫ 示範播放', onClick: demo }} stop={stop} skip={skip} ready={scoreReady}
+        next={imported ? undefined : { label: piece ? '下一首短曲' : '產生新曲 ↻', onClick: () => newExercise() }}/>
+      <div className="sight-status" role="status"><span>{phaseLabel}</span><p>{notice}</p><strong>{assessment.matches.length} / {expected.length} 音</strong></div>
       {guidedGroup&&<Guidance attack={settings.attack} group={guidedGroup} showHint={hintTick===guidedGroup.tick} onToggle={toggleHint} wrong={wrongFlash}/>}
-      <Score onReady={imported ? setScoreReady : undefined} guidedGroup={guidedGroup} wrong={wrongFlash} exercise={exercise} hands={settings.hands} tick={tick} cursor={settings.cursor} assessment={assessment} result={phase==='complete'}/>
+      <Score onReady={setScoreReady} guidedGroup={guidedGroup} wrong={wrongFlash} exercise={exercise} hands={settings.hands} tick={tick}
+        cursor={settings.cursor} assessment={assessment} result={phase === 'complete'} fullscreenControls={
+          <div className="score-fullscreen-controls">
+            <SightTransport start={{ label: startLabel, onClick: start }} demo={{ label: '示範播放', onClick: demo }}
+              stop={stop} skip={skip} ready={scoreReady}/>
+            <p role="status">{fullscreenStatus}</p>
+          </div>
+        }/>
+      {piece && <details className="library-study"><summary>練習重點</summary><p>{piece.study}</p></details>}
     </section></div>
     {result&&<section className="sight-results"><h2>{result.mode==='slow'?'慢練完成，音符都找到了。':'保持音樂流動，每一拍都在進步。'}</h2>
       {result.mode==='slow'?<><p className="guided-result-label">{result.hintedGroups===undefined?'提示使用：未記錄':result.hintedGroups>0?'輔助練習 · 已使用提示，不列為無提示首次視奏':'無提示慢練'}{result.listened?' · 已聆聽示範':''}</p><div className="sight-result-grid guided-result-grid"><div><strong>{result.matched} / {result.expected}</strong><span>完成音數</span></div><div><strong>{result.wrong}</strong><span>答錯次數</span></div><div><strong>{result.hintedGroups??'未記錄'}</strong><span>使用提示組數</span></div></div><p>{settings.attack === 'together' ? '多音組需同時按住，起音相差須在 120 毫秒內。' : '逐音慢練可自由選擇作答順序。'} 每組提示只計一次。</p></>:<><div className="sight-result-grid"><div><strong>{result.pitchScore}%</strong><span>音高準確率</span></div><div><strong>{result.rhythmScore===null?'—':`${result.rhythmScore}%`}</strong><span>起音準拍率</span></div><div><strong>{result.wrong}</strong><span>錯音輸入</span></div><div><strong>{result.missed}</strong><span>漏音</span></div><div><strong>{result.extras}</strong><span>額外音（含錯音）</span></div></div><p>音高：匹配音數 ÷（應奏音數＋額外音數） · 節奏：準拍音數 ÷ 應奏音數。綠色為全部匹配，金色為和弦部分匹配，紅色為漏音；和弦以各音分別評估。</p></>}

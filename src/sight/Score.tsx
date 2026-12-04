@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ScoreDisplay, revealScoreLine, type ScoreLayout } from '../ScoreDisplay';
 import { OpenSheetMusicDisplay } from 'opensheetmusicdisplay';
 import { measureAtTick, type Assessment, type ImportedNotation, type PracticeScore, type ScoreEvent, type ScoreVoice, type SightReadingSettings } from './engine';
@@ -6,7 +6,7 @@ import type { GuidedGroup } from './guided';
 import { exerciseMusicXML } from './musicxml';
 
 type Position={id:string;tick:number;system:number;x:number;top:number;height:number;sounding:boolean};
-type ScoreProps = {exercise:PracticeScore;hands:SightReadingSettings['hands'];tick:number;cursor:boolean;assessment:Assessment;result:boolean;guidedGroup?:GuidedGroup|null;wrong?:boolean;onReady?:(ready:boolean)=>void;voice?:ScoreVoice;earlyReleases?:ReadonlySet<string>};
+type ScoreProps = {exercise:PracticeScore;hands:SightReadingSettings['hands'];tick:number;cursor:boolean;assessment:Assessment;result:boolean;guidedGroup?:GuidedGroup|null;wrong?:boolean;onReady?:(ready:boolean)=>void;voice?:ScoreVoice;earlyReleases?:ReadonlySet<string>;fullscreenControls?:ReactNode};
 const positionKey = (hand: string, tick: number, voice?: number) => `${hand}/${tick}/${voice ?? ''}`;
 export function Score(props: ScoreProps) {
   return props.exercise.imported ? <ImportedScoreView {...props} notation={props.exercise.imported}/> : <EngravedScore {...props}/>;
@@ -45,8 +45,9 @@ function ImportedScoreView({ notation, ...props }: ScoreProps & { notation: Impo
   return <EngravedScore {...props} exercise={written} tick={writtenTick} assessment={marks} guidedGroup={group}/>;
 }
 
-function EngravedScore(props: ScoreProps) {
-  return <div className="sight-score"><ScoreDisplay label={props.exercise.title ?? (props.exercise.staffHands?.length === 1 ? '同手二聲部樂譜' : '鋼琴視奏大譜表')} scrollClass="score-system-scroll">
+function EngravedScore({ fullscreenControls, ...props }: ScoreProps) {
+  const label = props.exercise.title ?? (props.exercise.staffHands?.length === 1 ? '同手二聲部樂譜' : '鋼琴視奏大譜表');
+  return <div className="sight-score"><ScoreDisplay label={label} scrollClass="score-system-scroll" fullscreenControls={fullscreenControls}>
     {layout => <Engraving {...props} {...layout}/>}
   </ScoreDisplay></div>;
 }

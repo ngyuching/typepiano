@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { applySettings, openAdvanced } from './browser-settings.mjs';
+import { applySettings, openAdvanced, openSightOptions } from './browser-settings.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -61,6 +61,7 @@ try {
     return parseMusicXML(marked, 'tempo.xml').imported.initialBpm;
   }, xml);
   assert.equal(tempo, 108);
+  await openSightOptions(page);
   const handOptions = await page.getByLabel('聲部').locator('option').evaluateAll(options => options.map(o => [o.value, o.disabled]));
   assert.deepEqual(handOptions, [['both', false], ['right', true], ['left', false]]);
   await page.getByLabel('聲部').selectOption('left');
@@ -86,6 +87,7 @@ try {
   zip.file('score/main.xml', xml);
   await upload('compressed.mxl', await zip.generateAsync({ type: 'nodebuffer' }));
   await rendered('compressed');
+  await openSightOptions(page);
   await page.getByLabel('練習方式').selectOption('timed');
   await openAdvanced(page);
   await page.getByLabel('預覽時間').selectOption('0');

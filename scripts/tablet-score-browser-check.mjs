@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
+import { applySettings, openAdvanced } from './browser-settings.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -48,20 +49,46 @@ try {
     return score?.dataset.renderedExercise && score.dataset.renderedExercise === score.dataset.exerciseId;
   });
   await ready();
-  await page.locator('.sight-transport .primary-button').tap();
-  await page.locator('.guided-target').first().waitFor();
+  for (const viewport of [{ width: 390, height: 844 }, portrait, landscape]) {
+    await page.setViewportSize(viewport);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await ready();
+    await page.waitForFunction(() => ['.sight-transport .primary-button', '.score-fullscreen-toggle',
+      '.score-note[data-hand="right"]', '.score-note[data-hand="left"]'].every(selector => {
+      const bounds = document.querySelector(selector)?.getBoundingClientRect();
+      return bounds && bounds.top >= 0 && bounds.bottom <= innerHeight;
+    }));
+    assert.equal(await button('選擇曲目').getAttribute('aria-expanded'), 'false');
+    assert.equal(await button('練習設定').getAttribute('aria-expanded'), 'false');
+    await page.screenshot({ path: 'artifacts/sight-first-screen-' + viewport.width + '.png' });
+  }
+  await button('練習設定').tap();
+  const mode = page.getByLabel('練習方式');
+  assert.equal(await mode.inputValue(), 'slow');
+  await mode.selectOption('timed');
+  await button('練習設定').tap();
+  assert.equal(await mode.isVisible(), false);
+  await button('練習設定').tap();
+  assert.equal(await mode.inputValue(), 'timed');
+  await button('取消').tap();
+  assert.equal(await mode.inputValue(), 'slow');
+  await button('練習設定').tap();
   const exercise = await score.getAttribute('data-exercise-id');
-  const target = await page.locator('.guided-target').first().getAttribute('data-event-id');
   await button('全螢幕').tap();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: '示範播放', exact: true }).tap();
+  await dialog.getByRole('button', { name: '停止', exact: true }).tap();
+  await dialog.getByRole('button', { name: '重練原曲', exact: true }).tap();
+  await page.locator('.guided-target').first().waitFor();
+  const target = await page.locator('.guided-target').first().getAttribute('data-event-id');
   for (const [name, viewport] of [['直向', portrait], ['橫向', landscape]]) {
     await page.setViewportSize(viewport);
-    const dialog = page.getByRole('dialog');
     await page.waitForFunction(width => document.querySelector('.score-system-canvas')?.offsetWidth >= width - 24, viewport.width);
     await ready();
     const bounds = await dialog.boundingBox();
     assert.deepEqual(bounds, { x: 0, y: 0, ...viewport });
     const paper = await page.locator('.score-viewport').boundingBox();
-    assert.ok(paper.height >= viewport.height - 80);
+    assert.ok(paper.height >= viewport.height - 120);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await score.getAttribute('data-exercise-id'), exercise);
     assert.equal(await page.locator('.guided-target').first().getAttribute('data-event-id'), target);
@@ -82,8 +109,23 @@ try {
   await page.keyboard.press('Escape');
   await page.getByRole('dialog').waitFor({ state: 'hidden' });
   await button('停止').tap();
+
+  await button('練習設定').tap();
+  await mode.selectOption('timed');
+  await openAdvanced(page);
+  await page.getByLabel('預覽時間').selectOption('15');
+  await applySettings(page);
+  await button('練習設定').tap();
+  await button('全螢幕').tap();
+  await dialog.getByRole('button', { name: '開始練習', exact: true }).tap();
+  await dialog.getByRole('status').getByText(/預覽/).waitFor();
+  await dialog.getByRole('button', { name: /略過預覽/ }).tap();
+  await dialog.getByRole('status').getByText(/預備/).waitFor();
+  await dialog.getByRole('button', { name: '停止', exact: true }).tap();
+  await dialog.getByRole('status').getByText(/已停止/).waitFor();
+  await dialog.getByRole('button', { name: '退出全螢幕', exact: true }).tap();
   assert.deepEqual(errors, []);
-  console.log('Tablet score checks passed for native fullscreen, fallback, both orientations, zoom, and guided position.');
+  console.log('Score-first layouts, settings drafts, fullscreen controls, rotation, zoom, and guided position passed.');
 } finally {
   await browser.close();
 }

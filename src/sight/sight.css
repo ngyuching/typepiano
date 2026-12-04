@@ -30,7 +30,7 @@
 
 .sight-intro { gap: 16px; flex-wrap: wrap; }
 .sight-main .sight-intro p { max-width: none; }
-.sight-source-tabs button { white-space: nowrap; min-height: 40px; }
+.sight-source-tabs button { white-space: nowrap; min-height: 44px; }
 .sight-source-tabs { max-width: 100%; flex-wrap: wrap; }
 .musicxml-picker {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px;
@@ -56,15 +56,55 @@
 .library-titles button:enabled:hover { background: #f0f5f1; }
 .library-titles button[aria-pressed='true'] { background: #eaf2ec; border-color: #abc2b4; color: var(--studio-forest); font-weight: 650; }
 .library-titles small { color: var(--studio-muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
-.library-study { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: 10px 24px; color: #335244; background: #f1f6f1; font-size: 14px; }
-.library-study strong { color: var(--studio-forest); }
-@media (max-width: 880px) {
+.library-study { margin: 0; border-top: 1px solid var(--studio-border); color: #335244; background: #f1f6f1; font-size: 14px; }
+.library-study summary { width: fit-content; min-height: 44px; padding: 11px 18px; color: var(--studio-forest); font-weight: 650; cursor: pointer; }
+.library-study p { margin: 0; padding: 0 18px 12px; }
+.sight-options-toggle { display: none; }
+.sight-practice-workbench .sight-toolbar { padding: 12px 18px; }
+.sight-practice-workbench .sight-toolbar > div { display: grid; gap: 3px; }
+.sight-practice-workbench .sight-toolbar strong { color: var(--studio-forest); font-size: clamp(18px, 2.4vw, 24px); font-weight: 700; line-height: 1.25; }
+.sight-practice-workbench .sight-toolbar span { color: var(--studio-muted); line-height: 1.35; }
+.sight-practice-workbench .heard-badge { white-space: normal; font-size: 12px; text-align: right; }
+.sight-practice-workbench .sight-transport { padding: 8px 18px; gap: 6px; }
+.sight-practice-workbench .sight-transport button, .score-fullscreen-controls .sight-transport button { min-height: 44px; font-size: 14px; font-weight: 600; }
+.sight-practice-workbench .sight-transport .primary-button { padding: 8px 16px; }
+.sight-practice-workbench .sight-status { min-height: 0; padding: 7px 18px; gap: 4px 12px; }
+.sight-practice-workbench .sight-status > span { min-width: 0; font-size: 13px; color: var(--studio-forest); font-weight: 600; }
+.sight-practice-workbench .sight-status strong { font-size: 13px; }
+.sight-practice-workbench .sight-score { padding-block: 3px 12px; }
+.score-fullscreen-controls { display: flex; flex: none; align-items: center; flex-wrap: wrap; gap: 0 12px; padding: 0 12px; background: #f3f7f3; border-bottom: 1px solid var(--studio-border); }
+.score-fullscreen-controls .sight-transport { padding: 4px 0; gap: 6px; }
+.score-fullscreen-controls p { margin: 0; padding-block: 4px; color: var(--studio-muted); font-size: 14px; }
+.score-fullscreen-controls .sight-transport .primary-button { padding: 8px 14px; }
+@media (max-width: 1024px) {
+  .sight-main .sight-intro { margin-block: 10px 9px; }
+  .sight-practice-workbench { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .sight-practice-workbench > aside { padding: 0; }
+  .sight-practice-workbench > aside:has(:where(.sight-options + .sight-options)) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sight-options { display: contents; }
+  .sight-options-toggle {
+    display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px;
+    padding: 6px 13px; border: 0; border-radius: 10px; scroll-margin-top: 60px;
+    background: transparent; color: var(--studio-forest); font: inherit; font-size: 14px; font-weight: 650;
+  }
+  .sight-options-toggle span { width: .5em; height: .5em; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); }
+  .sight-options-toggle[aria-expanded='true'] span { transform: translateY(2px) rotate(225deg); }
+  .sight-options-toggle { grid-row: 1; }
+  .sight-options + .sight-options .sight-options-toggle { border-inline-start: 1px solid var(--studio-border); border-start-start-radius: 0; border-end-start-radius: 0; }
+  .sight-options-content { grid-column: 1 / -1; border-top: 1px solid var(--studio-border); padding: 6px 13px 12px; }
+  .sight-options[data-open='false'] > .sight-options-content { display: none; }
   .library-titles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 540px) {
-  .sight-intro { flex-direction: column; gap: 10px; }
+  .sight-main .sight-intro { flex-direction: column; align-items: stretch; gap: 7px; margin-block: 10px 8px; }
+  .sight-main .sight-intro p { display: none; }
+  .sight-source-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sight-source-tabs button { padding-inline: 4px; }
   .library-titles button { flex-direction: column; gap: 1px; }
-  .library-study { padding-inline: 13px; }
+  .sight-practice-workbench .sight-toolbar, .sight-practice-workbench .sight-status, .sight-practice-workbench .sight-transport { padding-inline: 10px; }
+  .sight-practice-workbench .sight-transport > button:not(.primary-button) { padding-inline: 9px; }
+  .sight-practice-workbench .sight-status p { line-height: 1.45; font-size: 13px; }
+  .score-fullscreen-controls { padding-inline: 6px; }
 }
 
 .two-voice-settings { margin-inline: 0; min-inline-size: 0; }

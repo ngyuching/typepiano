@@ -1,4 +1,4 @@
-import {openAdvanced, applySettings} from './browser-settings.mjs';
+import {openAdvanced, applySettings, openSightOptions} from './browser-settings.mjs';
 import {createRequire} from 'node:module';
 import {mkdir} from 'node:fs/promises';
 import assert from 'node:assert/strict';
@@ -49,7 +49,7 @@ try{
   await page.evaluate(()=>{for(const n of window.guideExpected){const input=window.testMidi.input;input.onmidimessage({data:new Uint8Array([0x90,n.midi,100]),timeStamp:performance.now()});input.onmidimessage({data:new Uint8Array([0x80,n.midi,0]),timeStamp:performance.now()});}});
   await page.getByRole('heading',{name:'慢練完成，音符都找到了。'}).waitFor();assert.equal(await page.locator('.guided-result-label').innerText(),'無提示慢練');
   await page.evaluate(()=>{const rows=JSON.parse(localStorage.getItem('note-garden-sight-results-v1'));delete rows[0].hintedGroups;localStorage.setItem('note-garden-sight-results-v1',JSON.stringify(rows));});await page.reload();await ready();await page.locator('.sight-history summary').click();assert.ok((await page.locator('.sight-history tbody tr').first().innerText()).includes('未記錄'));
-  const fresh=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});await fresh.goto((process.env.BROWSER_BASE_URL || 'http://127.0.0.1:5173/')+'#sight');await fresh.getByLabel('練習方式').waitFor();assert.equal(await fresh.getByLabel('練習方式').inputValue(),'slow');
+  const fresh=await browser.newPage({hasTouch:true,viewport:{width:390,height:844}});await fresh.goto((process.env.BROWSER_BASE_URL || 'http://127.0.0.1:5173/')+'#sight');await fresh.getByRole('button',{name:'練習設定',exact:true}).waitFor();await openSightOptions(fresh);assert.equal(await fresh.getByLabel('練習方式').inputValue(),'slow');
   await fresh.getByLabel('聲部').selectOption('right');await applySettings(fresh);await fresh.locator('.score-system svg').waitFor();await fresh.locator('.sight-transport .primary-button, .result-actions button:first-child').click();await fresh.locator('.guided-panel').waitFor();
   const keyboard=await fresh.evaluate(async()=>{const e=await import('/src/sight/engine.ts'),music=await import('/src/music.ts'),m=document.querySelector('.score-system').dataset.exerciseId.match(/^sr-v\d+-(\d+)-(\d+)-([^-]+)-(.+)$/),s=e.sanitizeSight(JSON.parse(localStorage.getItem('note-garden-sight-settings-v1'))),ex=e.generateExercise(s,+m[1],{key:m[3],meter:m[4]});return e.expectedNotes(ex,'right').slice(0,3).map(n=>({midi:n.midi,name:music.pitchName(n.midi)}));});
   assert.equal(keyboard.length,3);

@@ -34,8 +34,8 @@ export function useCurrentScoreLine(lineIndex: number, { width, scale, expanded 
   return host;
 }
 
-export function ScoreDisplay({ label, scrollClass = '', children }: {
-  label: string; scrollClass?: string; children: (layout: ScoreLayout) => ReactNode;
+export function ScoreDisplay({ label, scrollClass = '', fullscreenControls, children }: {
+  label: string; scrollClass?: string; fullscreenControls?: ReactNode; children: (layout: ScoreLayout) => ReactNode;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -75,8 +75,8 @@ export function ScoreDisplay({ label, scrollClass = '', children }: {
   }, []);
 
   useLayoutEffect(() => {
-    if (fullscreen !== 'fallback') return;
-    // Keep background controls out of the tab order in the in-page viewer.
+    if (!fullscreen) return;
+    // Keep the page's copy of the practice controls outside the fullscreen dialog.
     const background: HTMLElement[] = [];
     for (let el: HTMLElement | null = panel.current; el && el !== document.body; el = el.parentElement) {
       for (const sibling of el.parentElement!.children) {
@@ -87,7 +87,10 @@ export function ScoreDisplay({ label, scrollClass = '', children }: {
       }
     }
     fullscreenButton.current?.focus({ preventScroll: true });
-    return () => { background.forEach(el => { el.inert = false; }); };
+    return () => {
+      background.forEach(el => { el.inert = false; });
+      fullscreenButton.current?.focus({ preventScroll: true });
+    };
   }, [fullscreen]);
 
   useEffect(() => {
@@ -143,6 +146,7 @@ export function ScoreDisplay({ label, scrollClass = '', children }: {
         {fullscreen ? '退出全螢幕' : '全螢幕'}
       </button></div>
     </div>
+    {fullscreen && fullscreenControls}
     <div ref={viewport} className={'score-viewport ' + scrollClass} role="region" aria-label={label} tabIndex={0}>
       {width > 0 && children({ width, scale: zoom / 100, expanded: expanded || !!fullscreen })}
     </div>

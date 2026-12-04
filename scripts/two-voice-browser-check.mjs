@@ -142,6 +142,7 @@ try {
   await cdp.detach();
   await page.getByRole('button', { name: '停止', exact: true }).click();
 
+  await page.getByRole('button', { name: '練習設定', exact: true }).click();
   await page.getByLabel('練習手別').selectOption('right');
   await page.getByLabel('題型').selectOption('upper');
   await page.getByLabel('練習方式').selectOption('timed');

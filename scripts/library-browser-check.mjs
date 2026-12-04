@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { mkdir } from 'node:fs/promises';
 import { expectedNotes } from '../src/sight/engine.ts';
 import { libraryPieces } from '../src/sight/library.ts';
-import { applySettings } from './browser-settings.mjs';
+import { applySettings, openSightOptions } from './browser-settings.mjs';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
@@ -29,6 +29,7 @@ async function rendered(id) {
   }, id);
 }
 async function choose(piece) {
+  await openSightOptions(page, '選擇曲目');
   await button('Grade ' + piece.grade).click();
   await page.locator('.library-titles').getByRole('button', { name: new RegExp(piece.title) }).click();
   await rendered(piece.id);
@@ -36,11 +37,11 @@ async function choose(piece) {
 try {
   await page.goto(base + '#sight/library');
   await rendered(libraryPieces[0].id);
-  assert.equal(await tab('預先生成的視奏短曲').getAttribute('aria-selected'), 'true');
+  assert.equal(await tab('視奏曲庫').getAttribute('aria-selected'), 'true');
   for (const piece of libraryPieces) {
     await choose(piece);
     assert.equal(await page.locator('.sight-toolbar strong').innerText(), piece.title);
-    assert.ok((await page.locator('.library-study').innerText()).includes(piece.study));
+    assert.ok((await page.locator('.library-study').textContent()).includes(piece.study));
     const ids = await page.locator('.score-note').evaluateAll(nodes => [...new Set(nodes.map(n => n.dataset.eventId))]);
     assert.deepEqual(ids.sort(), piece.events.map(e => e.id).sort(), piece.title);
   }
@@ -54,14 +55,18 @@ try {
   await choose(bridge);
   await button('連接 MIDI').click();
   await page.getByText('已連接 1 個輸入裝置', { exact: false }).waitFor();
-  await button('開始練習 →').click();
+  await button('全螢幕').click();
+  const fullscreen = page.getByRole('dialog');
+  await fullscreen.getByRole('button', { name: '開始練習', exact: true }).click();
   await page.locator('.guided-panel').waitFor();
-  assert.ok(await button('Grade 1').isDisabled());
+  assert.ok(await page.locator('.library-picker button').first().isDisabled());
   await page.evaluate(notes => {
     for (const { midi } of notes) for (const command of [0x90, 0x80]) {
       window.libraryTestInput.onmidimessage({ data: Uint8Array.of(command, midi, 80), timeStamp: performance.now() });
     }
   }, expectedNotes(bridge, 'both'));
+  await fullscreen.getByRole('status').getByText('本輪完成').waitFor();
+  await fullscreen.getByRole('button', { name: '退出全螢幕', exact: true }).click();
   await page.getByRole('heading', { name: '慢練完成，音符都找到了。' }).waitFor();
   assert.ok((await page.locator('.sight-history tbody').textContent()).includes(bridge.title));
   await button('♫ 示範播放').click();
@@ -87,8 +92,11 @@ try {
   const gradeTwo = libraryPieces.filter(piece => piece.grade === 2);
   await choose(gradeTwo.at(-1));
   assert.equal(await page.locator('.library-titles button').count(), gradeTwo.length);
+  assert.equal(await button('選擇曲目').getAttribute('aria-expanded'), 'false');
   await button('下一首短曲').click();
   await rendered(gradeTwo[0].id);
+  await page.locator('.library-study summary').click();
+  await page.getByText(gradeTwo[0].study, { exact: true }).waitFor();
   await page.screenshot({ path: 'artifacts/sight-library-mobile.png', fullPage: true });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   assert.equal(await page.getByRole('alert').count(), 0);

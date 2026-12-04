@@ -7,6 +7,7 @@ import { ScreenPiano } from '../ScreenPiano';
 import { emptyAssessment, secondsPerTick, type Assessment, type ScoreVoice } from './engine';
 import { nextGuidedGroup } from './guided';
 import { Score } from './Score';
+import { SightOptions, SightTransport } from './SightControls';
 import { GuidedVoicePractice, TimedVoicePractice } from './twoVoiceAssessment';
 import { generateTwoVoiceScore, twoVoicePatterns, twoVoiceTimeline, voiceLabel, type TwoVoiceNote, type VoiceHand, type VoicePattern } from './twoVoiceScore';
 
@@ -203,8 +204,14 @@ export function TwoVoicePractice() {
 
   const pitchScore = Math.round(100 * assessment.matches.length / Math.max(1, notes.length + assessment.extras));
   const rhythmScore = Math.round(100 * assessment.matches.filter(match => match.onTime).length / Math.max(1, notes.length));
+  const startPractice = { label: result ? '重練這一題' : '開始練習', onClick: () => void start(mode) };
+  const demo = { label: '試聽示範', onClick: () => void start('demo') };
+  const stop = busy ? () => reset('已停止，可以重新開始。') : undefined;
+  const fullscreenStatus = result ? '本輪完成' : guided?.holds.length
+    ? `保持 ${guided.holds.map(noteLabel).join('、')} · ${notice}` : notice;
   return <div className="two-voice-practice">
-    <fieldset className="sight-settings two-voice-settings" disabled={busy}>
+    <div className="practice-workbench sight-workbench sight-practice-workbench">
+    <aside><SightOptions label="練習設定">{() => <fieldset className="sight-settings two-voice-settings" disabled={busy}>
       <legend className="sr-only">同手二聲部設定</legend>
       <label>練習手別<select value={hand} onChange={event => {
         const hand = event.target.value as VoiceHand;
@@ -220,17 +227,14 @@ export function TwoVoicePractice() {
         reset(); setMode(event.target.value === 'timed' ? 'timed' : 'slow');
       }}><option value="slow">引導慢練</option><option value="timed">跟拍挑戰</option></select></label>
       <label>每分鐘拍數<input type="number" min="30" max="160" value={tempo} onChange={event => setTempo(event.target.value)}/></label>
-    </fieldset>
+    </fieldset>}</SightOptions></aside>
     <section className="sight-sheet" aria-label="同手二聲部練習">
       <div className="sight-toolbar">
         <div><strong>同手二聲部</strong><span>{hand === 'right' ? '右手 C4–G4' : '左手 C3–G3'} · C 大調 · 4/4 拍</span></div>
       </div>
-      <div className="sight-transport">
-        <button className="primary-button" type="button" disabled={!ready || busy} onClick={() => void start(mode)}>{result ? '重練這一題' : '開始練習'}</button>
-        <button type="button" disabled={!ready || busy} onClick={() => void start('demo')}>試聽示範</button>
-        <button type="button" disabled={busy} onClick={() => { reset(); setSeed(seed => { const next = nextSeed(); return next === seed ? (seed + 1) >>> 0 : next; }); }}>換題</button>
-        {busy && <button type="button" className="stop-button" onClick={() => reset('已停止，可以重新開始。')}>停止</button>}
-      </div>
+      <SightTransport start={startPractice} demo={demo} ready={ready} stop={stop} next={{ label: '換題', onClick: () => {
+        reset(); setSeed(seed => { const next = nextSeed(); return next === seed ? (seed + 1) >>> 0 : next; });
+      } }}/>
       {group ? <div className={`guided-panel${guided?.wrong ? ' guided-wrong' : ''}`} data-tick={group.tick}>
         <div className="guided-heading"><div><strong>第 {group.bar} 小節</strong><span>待彈 {group.remaining.map(note => pitchName(note.midi)).join('、')}</span>
           {!!guided?.holds.length && <span>保持 {guided.holds.map(noteLabel).join('、')}</span>}
@@ -240,8 +244,13 @@ export function TwoVoicePractice() {
         <p>{notice}</p>{phase === 'timed' && <strong>{assessment.matches.length} / {notes.length} 音</strong>}
       </div>}
       <Score exercise={score} hands={hand} voice={voice} tick={tick} cursor assessment={assessment}
-        result={!!result} guidedGroup={group} wrong={guided?.wrong} onReady={setReady} earlyReleases={earlyReleases}/>
+        result={!!result} guidedGroup={group} wrong={guided?.wrong} onReady={setReady} earlyReleases={earlyReleases}
+        fullscreenControls={<div className="score-fullscreen-controls">
+          <SightTransport start={startPractice} demo={{ ...demo, label: '示範播放' }} ready={ready} stop={stop}/>
+          <p role="status">{fullscreenStatus}</p>
+        </div>}/>
     </section>
+    </div>
     {result && <section className="sight-results" aria-label="二聲部結果">
       <h2>{mode === 'slow' ? '慢練完成' : '跟拍完成'}</h2>
       <div className="sight-result-grid guided-result-grid">
