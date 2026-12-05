@@ -115,6 +115,7 @@ try {
   zip.file('score/main.xml', xml);
   await upload('compressed.mxl', await zip.generateAsync({ type: 'nodebuffer' }));
   await rendered('compressed');
+  assert.match(await page.locator('.import-resume').innerText(), /第 2 小節 · 左手 · 引導慢練/);
   await openSightOptions(page);
   await page.getByLabel('練習方式').selectOption('timed');
   await openAdvanced(page);
@@ -138,8 +139,47 @@ try {
   await page.getByRole('tab', { name: '即時生成' }).click();
   await page.getByRole('tab', { name: '匯入 MusicXML' }).click();
   await rendered('compressed');
+  // A new page loses the File object, but can offer the exact score's saved practice settings.
+  await openSightOptions(page);
+  await page.getByLabel('聲部').selectOption('left');
+  await openAdvanced(page);
+  await page.getByLabel('速度 BPM').fill('50');
+  await applySettings(page);
+  await button('開始練習 →').click();
+  await button('停止').click();
+  await page.reload();
+  await page.getByRole('heading', { name: '選擇練習樂譜' }).waitFor();
+  await upload('renamed.musicxml', xml);
+  await rendered('renamed');
+  const offer = page.locator('.import-resume');
+  await offer.waitFor();
+  assert.match(await offer.innerText(), /第 3 小節 · 左手 · 跟拍挑戰 · 50 BPM/);
+  await range.getByText('目前：全曲', { exact: false }).waitFor(); // No silent apply.
+  await page.getByRole('tab', { name: '即時生成' }).click();
+  await page.getByRole('tab', { name: '匯入 MusicXML' }).click();
+  await button('恢復上次練習設定').click();
+  await offer.waitFor({ state: 'hidden' });
+  await range.getByText('目前：第 3 小節', { exact: false }).waitFor();
+  assert.equal(await page.getByLabel('由第幾小節').inputValue(), '3');
+  assert.equal(await page.getByLabel('到第幾小節').inputValue(), '3');
+  assert.match(await page.locator('.sight-toolbar').innerText(), /♩ = 50/);
+  await openSightOptions(page);
+  assert.equal(await page.getByLabel('聲部').inputValue(), 'left');
+  assert.equal(await page.getByLabel('練習方式').inputValue(), 'timed');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await button('開始練習 →').click();
+  await page.getByRole('heading', { name: '保持音樂流動，每一拍都在進步。' }).waitFor();
+  assert.equal(await page.locator('.sight-result-grid strong').nth(3).innerText(), '1');
+  const previousScoreId = await page.locator('.score-system').getAttribute('data-exercise-id');
+  await upload('renamed.musicxml', xml.replace('<step>C</step>', '<step>A</step>'));
+  await page.waitForFunction(id => {
+    const scoreId = document.querySelector('.score-system')?.dataset.exerciseId;
+    return scoreId && scoreId !== id;
+  }, previousScoreId);
+  await rendered('renamed');
+  assert.equal(await offer.count(), 0);
   assert.deepEqual(errors, []);
-  console.log('MusicXML and MXL import, practice ranges, pickup, voices, ties, repeats, hand selection, playback, scoring and mobile layout passed.');
+  console.log('MusicXML and MXL import, practice ranges, pickup, voices, ties, repeats, hand selection, playback, scoring, reload/resume and mobile layout passed.');
 } finally {
   await browser.close();
 }

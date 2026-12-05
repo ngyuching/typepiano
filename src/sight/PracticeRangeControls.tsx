@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { rangeLabel, type PracticeRange } from './practiceRange';
 import type { ImportedScore } from './engine';
 
@@ -7,6 +7,11 @@ export function PracticeRangeControls({ score, range, locked, onChange }: {
 }) {
   const [from, setFrom] = useState(String(range?.from ?? 1));
   const [to, setTo] = useState(String(range?.to ?? score.bars));
+  const appliedFrom = range?.from ?? 1, appliedTo = range?.to ?? score.bars;
+  useEffect(() => {
+    setFrom(String(appliedFrom));
+    setTo(String(appliedTo));
+  }, [appliedFrom, appliedTo]);
   const first = Number(from), last = Number(to);
   const valid = Number.isInteger(first) && Number.isInteger(last) && first >= 1 && first <= last && last <= score.bars;
   const unavailable = valid && !(first === 1 && last === score.bars) &&

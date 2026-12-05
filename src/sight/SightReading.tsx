@@ -7,6 +7,7 @@ import { keyLabel } from '../grades';
 import { syllabusUrl, textureAvailable, textureHint } from '../pianoGrades';
 import { assessInput, beatLabel, demonstrationNotes, emptyAssessment, expectedNotes, measureAtTick, sanitizeSight, secondsPerTick, sightDefaults, sightProfiles, sightTempoRange, slowInput, summarize, type Assessment, type Exercise, type ImportedScore, type PerformanceResult, type SightReadingSettings } from './engine';
 import { readMusicXML } from './importMusicXML';
+import { loadImportResume, saveImportResume, type ImportResume } from './importResume';
 import { rangeLabel, selectPracticeRange, type PracticeRange } from './practiceRange';
 import { PracticeRangeControls } from './PracticeRangeControls';
 import { generateFreshExercise, generationHistoryKey, parseGeneratedHistory, rememberGenerated } from './diversity';
@@ -30,7 +31,7 @@ type SightMemory = {
   library?: { settings: SightReadingSettings; exercise: LibraryPiece };
   heardPieces: Set<string>;
 };
-let recentImport: { settings: SightReadingSettings; exercise: ImportedScore; listened: boolean; range?: PracticeRange } | undefined;
+let recentImport: { settings: SightReadingSettings; exercise: ImportedScore; listened: boolean; range?: PracticeRange; resume?: ImportResume } | undefined;
 const sources = [{ id: 'generated', label: '即時生成' }, { id: 'library', label: '視奏曲庫' }, { id: 'import', label: '匯入 MusicXML' }, { id: 'two-voice', label: '同手二聲部' }] as const;
 function loadSettings(){try{return sanitizeSight(JSON.parse(localStorage.getItem(settingsKey)||'{}'));}catch{return sightDefaults;}}
 function loadHistory():PerformanceResult[]{try{const value=JSON.parse(localStorage.getItem(resultsKey)||'[]');return Array.isArray(value)?value.filter(v=>v&&typeof v.id==='string'&&typeof v.pitchScore==='number').slice(0,20):[];}catch{return [];}}
@@ -121,6 +122,11 @@ function SightPractice({ source, memory, onLockChange }: { source: ReadySource; 
   const [{ settings, exercise: baseExercise }, setRound] = useState(() => loadRound(source, memory));
   const importedSource = typeof source === 'string' ? undefined : source;
   const [range, setRange] = useState(() => recentImport?.exercise === source ? recentImport.range : undefined);
+  const [resume, setResume] = useState(() => {
+    if (!importedSource) return undefined;
+    if (recentImport?.exercise === importedSource) return recentImport.resume;
+    try { return loadImportResume(localStorage, importedSource); } catch { return undefined; }
+  });
   const exercise = useMemo(() => importedSource ? selectPracticeRange(importedSource, range) : baseExercise, [baseExercise, importedSource, range]);
   const piece = 'study' in exercise ? exercise : undefined;
   const imported = exercise.imported;
@@ -181,8 +187,8 @@ function SightPractice({ source, memory, onLockChange }: { source: ReadySource; 
   useEffect(() => {
     if ('generatorVersion' in exercise) memory.generated = { settings, exercise, listened };
     else if ('study' in exercise) memory.library = { settings, exercise };
-    else if (importedSource) recentImport = { settings, exercise: importedSource, listened, range };
-  }, [memory, settings, exercise, importedSource, listened, range]);
+    else if (importedSource) recentImport = { settings, exercise: importedSource, listened, range, resume };
+  }, [memory, settings, exercise, importedSource, listened, range, resume]);
   useEffect(()=>{if(!('generatorVersion' in exercise))return;try{const recent=parseGeneratedHistory(localStorage.getItem(generationHistoryKey));localStorage.setItem(generationHistoryKey,JSON.stringify(rememberGenerated(recent,exercise)));}catch{/* Optional storage. */}},[exercise]);
   function clearRun(){token.current++;const active=run.current;run.current=null;active?.cancel.forEach(cancel=>cancel());held.current.next();setStarting(false);setHintTick(null);setWrongFlash(false);clearTimeout(wrongTimer.current);}
   function abort(message='已停止，本次不記錄成績；可再練一次。'){if(!run.current&&!starting)return;clearRun();setPhase('aborted');setTick(-1);setNotice(message);}
@@ -208,6 +214,10 @@ function SightPractice({ source, memory, onLockChange }: { source: ReadySource; 
     try{
       const ctx=await resumeAudio();if(ticket!==token.current)return;
       const active:Run={phase:'idle',kind,start:0,previewEnd:0,nextClick:0,nextEvent:0,tones:kind==='demo'?demonstrationNotes(exercise,settings.hands):[],assessment:emptyAssessment(),hintedGroups:new Set(),cancel:[]};run.current=active;setStarting(false);
+      if (kind !== 'demo' && importedSource) {
+        try { saveImportResume(localStorage, importedSource, settings, range); } catch { /* Optional storage. */ }
+        setResume(undefined);
+      }
       if(kind==='slow'){active.phase='slow';setPhase('slow');const group=nextGuidedGroup(exercise,settings.hands,active.assessment,expected);setTick(group?.tick??exercise.totalTicks);setNotice('慢練中：彈對目前全部音符才前進，不用追拍。');if(!group)complete(active);}
       else if(kind==='demo'){
         listenedRef.current=true;setListened(true);
@@ -247,6 +257,14 @@ function SightPractice({ source, memory, onLockChange }: { source: ReadySource; 
       return;
     }
     clearRun(); setRound({ exercise: baseExercise, settings: clean }); setResult(null); setAssessment(emptyAssessment()); setPhase('idle'); setTick(-1);
+  }
+  function restoreImport() {
+    if (!resume || locked) return;
+    const { range: savedRange, ...savedSettings } = resume;
+    update({ ...settings, ...savedSettings });
+    setRange(savedRange);
+    setResume(undefined);
+    setNotice('已恢復上次嘅練習設定，按開始練習即可繼續。');
   }
   function changeRange(next?: PracticeRange) {
     if (locked || (range?.from === next?.from && range?.to === next?.to)) return;
@@ -392,6 +410,10 @@ function SightPractice({ source, memory, onLockChange }: { source: ReadySource; 
       <div className="sight-toolbar"><div><strong>{exercise.title ?? keyName}</strong><span>{imported ? 'MusicXML' : `Grade ${exercise.grade}`} · {exercise.title && keyName + ' · '}{exercise.meter} · {exercise.bars} 小節{imported && ` · ♩ = ${settings.bpm}`}{settings.short?'（自訂長度）':''}</span></div>
         {listened && <span className="heard-badge">已聆聽 · 非首次視奏</span>}
       </div>
+      {resume && <section className="import-resume" aria-label="上次練習設定">
+        <p>上次：{resume.range ? rangeLabel(resume.range) : '全曲'} · {resume.hands === 'both' ? '雙手' : resume.hands === 'left' ? '左手' : '右手'} · {resume.mode === 'timed' ? '跟拍挑戰' : '引導慢練'} · {resume.mode === 'slow' ? '示範 ' : ''}{resume.bpm} BPM</p>
+        <button type="button" disabled={locked} onClick={restoreImport}>恢復上次練習設定</button>
+      </section>}
       {importedSource && <PracticeRangeControls score={importedSource} range={range} locked={locked} onChange={changeRange}/>}
       {piece && <LibraryProgress piece={piece} gradePieces={gradePieces} progress={progress} settings={settings} locked={locked}
         onSettings={update} onPiece={next => {

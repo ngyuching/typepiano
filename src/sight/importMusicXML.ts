@@ -1,3 +1,4 @@
+import { scoreFingerprint } from './importResume';
 import {
   ClefEnum, ClefInstruction, EngravingRules, IXmlElement, KeyEnum, KeyInstruction,
   MusicSheetReader, MXLHelper, NoteEnum, Pitch, type MusicSheet, type SourceMeasure,
@@ -165,5 +166,7 @@ export async function readMusicXML(file: File) {
     try { xml = new TextDecoder(encoding, { fatal: true }).decode(bytes); }
     catch { throw Error('無法讀取樂譜的文字編碼，請用 UTF-8 重新匯出。'); }
   }
-  return parseMusicXML(xml, file.name);
+  const score = parseMusicXML(xml, file.name);
+  score.imported.fingerprint = await scoreFingerprint(xml);
+  return score;
 }
