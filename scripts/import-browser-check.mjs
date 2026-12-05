@@ -5,7 +5,7 @@ import { applySettings, openAdvanced, openSightOptions } from './browser-setting
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const JSZip = createRequire(require.resolve('opensheetmusicdisplay'))('jszip');
-const browser = await chromium.launch({ headless: true, channel: 'msedge' });
+const browser = await chromium.launch({ headless: true, ...(process.env.BROWSER_EXECUTABLE ? { executablePath: process.env.BROWSER_EXECUTABLE } : { channel: 'msedge' }) });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
@@ -74,6 +74,34 @@ try {
   await page.getByRole('heading', { name: '慢練完成，音符都找到了。' }).waitFor();
   assert.match(await page.locator('.sight-history tbody').textContent(), /example/);
 
+  const range = page.locator('.practice-range');
+  await page.getByLabel('由第幾小節').fill('3');
+  await page.getByLabel('到第幾小節').fill('2');
+  assert.equal(await button('套用範圍').isDisabled(), true);
+  await page.getByLabel('由第幾小節').fill('2');
+  await button('套用範圍').click();
+  await range.getByText('目前：第 2 小節', { exact: false }).waitFor();
+  assert.match(await page.locator('.sight-status').innerText(), /0 \/ 8 音/);
+  await page.getByRole('tab', { name: '即時生成' }).click();
+  await page.getByRole('tab', { name: '匯入 MusicXML' }).click();
+  await range.getByText('目前：第 2 小節', { exact: false }).waitFor();
+  await button('開始練習 →').click();
+  assert.equal(await page.getByLabel('由第幾小節').isDisabled(), true);
+  await page.locator('.guided-target.guided-left').waitFor();
+  if (await page.locator('.piano-drawer').getAttribute('open') === null) await page.locator('.piano-drawer summary').click();
+  for (const [, midi] of model.tones.filter(([tick]) => tick >= 240 && tick < 2160)) {
+    await page.locator(`.screen-piano [data-midi="${midi}"]`).click();
+  }
+  await page.getByRole('heading', { name: '慢練完成，音符都找到了。' }).waitFor();
+  assert.match(await page.locator('.sight-result-grid').innerText(), /8 \/ 8/);
+  assert.match(await page.locator('.sight-history tbody').textContent(), /example · 第 2 小節/);
+  assert.equal(await page.locator('.score-note.missed').count(), 0);
+  await button('重練段落 →').click();
+  await button('停止').click();
+  await button('全曲').click();
+  await range.getByText('目前：全曲', { exact: false }).waitFor();
+  assert.match(await page.locator('.sight-status').innerText(), /0 \/ 10 音/);
+
   await upload('broken.xml', '<score-partwise>');
   await page.getByRole('alert').waitFor();
   await rendered('example');
@@ -97,13 +125,21 @@ try {
   await button('開始練習 →').click();
   await page.getByRole('heading', { name: '保持音樂流動，每一拍都在進步。' }).waitFor();
   assert.equal(await page.locator('.sight-result-grid strong').nth(3).innerText(), '10');
+  await page.getByLabel('由第幾小節').fill('3');
+  await button('套用範圍').click();
+  await button('♫ 示範播放').click();
+  await page.getByText('示範結束。', { exact: false }).waitFor();
+  await button('開始練習 →').click();
+  await page.getByRole('heading', { name: '保持音樂流動，每一拍都在進步。' }).waitFor();
+  assert.equal(await page.locator('.sight-result-grid strong').nth(3).innerText(), '1');
+  assert.equal(await page.locator('.score-note.missed').count(), 1);
   assert.equal(await page.getByRole('alert').count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.getByRole('tab', { name: '即時生成' }).click();
   await page.getByRole('tab', { name: '匯入 MusicXML' }).click();
   await rendered('compressed');
   assert.deepEqual(errors, []);
-  console.log('MusicXML and MXL import, pickup, voices, ties, repeats, hand selection, playback, scoring and mobile layout passed.');
+  console.log('MusicXML and MXL import, practice ranges, pickup, voices, ties, repeats, hand selection, playback, scoring and mobile layout passed.');
 } finally {
   await browser.close();
 }

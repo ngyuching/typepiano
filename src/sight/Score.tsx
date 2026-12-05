@@ -41,8 +41,8 @@ function ImportedScoreView({ notation, ...props }: ScoreProps & { notation: Impo
   const group = useMemo(() => guidedGroup && { ...guidedGroup, notes: guidedGroup.notes.map(n => ({
     ...n, eventId: visit.events.find(e => e.id === n.eventId)!.notationId!,
   })) }, [guidedGroup, visit]);
-  const writtenTick = tick < 0 ? tick : visit.writtenStart + tick - visit.start;
-  return <EngravedScore {...props} exercise={written} tick={writtenTick} assessment={marks} guidedGroup={group}/>;
+  const writtenTick = tick < 0 ? (exercise.practiceRange ? visit.writtenStart : tick) : visit.writtenStart + tick - visit.start;
+  return <EngravedScore {...props} exercise={written} tick={writtenTick} assessment={marks} guidedGroup={group} cursor={props.cursor && tick >= 0}/>;
 }
 
 function EngravedScore({ fullscreenControls, ...props }: ScoreProps) {
@@ -132,7 +132,9 @@ function Engraving({width,scale,expanded,exercise,hands,tick,cursor,assessment,r
     seenHits.current=matched;
     root.current.querySelectorAll<SVGGElement>('.score-note').forEach(node=>{
       const id=node.dataset.eventId!;const event=eventsById.get(id)!;
-      const active = (hands==='both'||hands===event.hand) && (!activeVoice || activeVoice===event.voice);
+      const range = exercise.practiceRange;
+      const inRange = !range || (event.bar + 1 >= range.from && event.bar + 1 <= range.to);
+      const active = inRange && (hands==='both'||hands===event.hand) && (!activeVoice || activeVoice===event.voice);
       const assessed=event.notes.length>0&&!event.tieFrom&&active;
       const hits=event.notes.filter((_,i)=>matched.has(`${id}:${i}`)).length;
       node.style.opacity = active ? '' : '.3';
@@ -151,7 +153,7 @@ function Engraving({width,scale,expanded,exercise,hands,tick,cursor,assessment,r
         const label=document.createElement('span');label.textContent=event.voice === 1 ? '上聲部' : event.voice === 2 ? '下聲部' : event.hand==='right'?'右手':'左手';frame.appendChild(label);canvas.appendChild(frame);
       }
     }
-  },[assessment,result,layoutVersion,eventsById,hands,guidedGroup,wrong,activeVoice,earlyReleases]);
+  },[assessment,result,layoutVersion,eventsById,hands,guidedGroup,wrong,activeVoice,earlyReleases,exercise.practiceRange]);
   useLayoutEffect(()=>{
     const marker=root.current?.querySelector<HTMLDivElement>('.score-cursor');if(!marker)return;
     marker.style.display='none';

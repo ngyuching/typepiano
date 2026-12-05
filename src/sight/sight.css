@@ -129,3 +129,37 @@
   .two-voice-settings > label { flex-basis: 40%; }
   .two-voice-settings input[type='number'] { width: 90px; }
 }
+
+.practice-range { padding: 4px 18px 10px; border-bottom: 1px solid var(--studio-border); }
+.practice-range fieldset {
+  display: flex; flex-wrap: wrap; align-items: end; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0;
+}
+.practice-range legend { color: var(--studio-ink); font-size: 14px; font-weight: 650; padding: 3px 0 5px; }
+.practice-range label { display: grid; gap: 4px; color: var(--studio-muted); font-size: 12px; }
+.practice-range input, .practice-range button {
+  border: 1px solid var(--studio-border); border-radius: 6px; color: var(--studio-ink);
+  min-height: 40px; background: white; font: inherit; font-size: 13px; padding: 4px 8px;
+}
+.practice-range input { width: 68px; }
+.practice-range button:disabled { opacity: .55; }
+.practice-range p { color: var(--studio-muted); font-size: 12px; margin: 7px 0 0; }
+@media (max-width: 540px) {
+  .practice-range { padding-inline: 10px; }
+  .practice-range input, .practice-range button { min-height: 44px; }
+}
+
+.library-progress {
+  padding: 10px 18px; border-bottom: 1px solid var(--studio-border);
+  color: var(--studio-ink); background: #f4f8f4; font-size: 13px;
+}
+.library-progress > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 14px; }
+.library-progress strong { color: var(--studio-forest); }
+.library-progress p, .library-progress details { color: var(--studio-muted); margin: 4px 0 0; }
+.library-progress summary { cursor: pointer; width: fit-content; min-height: 26px; display: list-item; }
+.library-progress button {
+  margin-block: 7px 2px; min-height: 44px; padding-inline: 10px; border: 1px solid var(--studio-border);
+  background: white; color: var(--studio-forest); border-radius: 6px; font: inherit; font-weight: 650;
+}
+.library-progress button:disabled { opacity: .6; }
+.library-titles small { white-space: normal; }
+@media (max-width: 540px) { .library-progress { padding-inline: 10px; } }
